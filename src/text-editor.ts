@@ -10,7 +10,7 @@ import {
     textFont,
     wrapText,
 } from './render/draw';
-import type { Camera, Element, Point, Style, Theme } from './types';
+import type { Camera, Element, ElementInit, LiveEvent, Point, Style, Theme } from './types';
 
 interface EditorHost {
     root: HTMLElement;
@@ -19,6 +19,8 @@ interface EditorHost {
     style(): Style;
     theme(): Theme;
     fontFamily(): string | undefined;
+    /** Shows collaborators the text while it is typed. */
+    emitLive(e: LiveEvent): void;
     /** Hides the element being edited from the canvas, or shows it again. */
     hide(id: string | null): void;
 }
@@ -31,6 +33,10 @@ interface EditorHost {
 export class TextEditor {
     private ta: HTMLTextAreaElement | null = null;
     private base: Element | null = null;
+    /** The element's id, chosen up front so the live preview and the save match. */
+    private id = '';
+    /** A preview of this text was sent to collaborators. */
+    private shared = false;
     private at: Point = { x: 0, y: 0 };
     private fontSize = 20;
     private color = '#1e1e1e';
@@ -46,6 +52,8 @@ export class TextEditor {
         this.commit();
         const style = this.host.style();
         this.base = base;
+        this.id = base?.id ?? nanoid();
+        this.shared = false;
         this.note = base?.t === 'note' ? base : null;
         this.fontSize = base?.fs ?? style.fontSize;
         this.color = base?.c ?? style.color;
@@ -64,7 +72,10 @@ export class TextEditor {
             'position:absolute;margin:0;padding:0;border:0;outline:1px dashed #4c6ef5;' +
             'background:transparent;resize:none;overflow:hidden;box-sizing:border-box;' +
             `white-space:${this.note ? 'pre-wrap' : 'pre'};z-index:2;min-width:4px;`;
-        ta.addEventListener('input', this.layout);
+        ta.addEventListener('input', () => {
+            this.layout();
+            this.share();
+        });
         ta.addEventListener('blur', () => this.commit());
         ta.addEventListener('keydown', (e) => {
             // Keep board shortcuts (Delete, tool keys, undo) out of typing.
@@ -113,6 +124,46 @@ export class TextEditor {
         ta.style.height = `${ta.scrollHeight}px`;
     };
 
+    /** Sends the text as it stands to collaborators, as a live preview. */
+    private share(): void {
+        const ta = this.ta;
+        if (!ta) return;
+        const el = this.build(ta.value.replace(/\s+$/, ''));
+        // Empty new text has nothing to show; an emptied existing element
+        // shows as empty text, so its old content doesn't linger.
+        const shown = el ?? (this.base ? { ...this.base, txt: '' } : null);
+        if (!shown && !this.shared) return;
+        this.shared = shown !== null;
+        this.host.emitLive({ kind: 'shape', el: shown && { z: 0, v: 0, by: '', ...shown, id: this.id } });
+    }
+
+    /** The element as saved with this text; null when there is nothing to save. */
+    private build(txt: string): (ElementInit & { id: string }) | null {
+        const note = this.note;
+        if (note) {
+            // The note grows to fit its text; it never shrinks under the user.
+            const lines = wrapText(txt, this.fontSize, note.w - NOTE_PADDING * 2, this.host.fontFamily());
+            const needed = lines.length * this.fontSize * LINE_HEIGHT + NOTE_PADDING * 2;
+            return { ...note, txt, h: Math.max(note.h, Math.ceil(needed)) };
+        }
+        if (!txt) return null;
+        const base = this.base;
+        const { w, h } = measureText(txt, this.fontSize, this.host.fontFamily());
+        return {
+            ...(base ?? {}),
+            id: this.id,
+            t: 'text',
+            x: round1(this.at.x),
+            y: round1(this.at.y),
+            w,
+            h,
+            txt,
+            fs: this.fontSize,
+            c: this.color,
+            sw: base?.sw ?? 1,
+        };
+    }
+
     /** Saves and closes. Empty text deletes the element. */
     commit(): void {
         const ta = this.ta;
@@ -128,37 +179,21 @@ export class TextEditor {
         if (hadFocus) this.host.root.focus({ preventScroll: true });
         this.host.hide(null);
 
+        const el = this.build(txt);
         const note = this.note;
         this.note = null;
-        if (note) {
-            if ((note.txt ?? '') === txt) return;
-            // The note grows to fit its text; it never shrinks under the user.
-            const lines = wrapText(txt, this.fontSize, note.w - NOTE_PADDING * 2, this.host.fontFamily());
-            const needed = lines.length * this.fontSize * LINE_HEIGHT + NOTE_PADDING * 2;
-            this.host.history.commit([{ ...note, txt, h: Math.max(note.h, Math.ceil(needed)) }]);
-            return;
+        const unchanged = (base?.txt ?? '') === txt;
+        let saved = false;
+        if (el && !unchanged) {
+            this.host.history.commit([el]);
+            saved = true;
+        } else if (!el && base && !note) {
+            this.host.history.commit([], [base.id]);
+            saved = true;
         }
-
-        if (!txt) {
-            if (base) this.host.history.commit([], [base.id]);
-            return;
-        }
-        if (base && base.txt === txt) return;
-        const { w, h } = measureText(txt, this.fontSize, this.host.fontFamily());
-        this.host.history.commit([
-            {
-                ...(base ?? {}),
-                id: base?.id ?? nanoid(),
-                t: 'text',
-                x: round1(this.at.x),
-                y: round1(this.at.y),
-                w,
-                h,
-                txt,
-                fs: this.fontSize,
-                c: this.color,
-                sw: base?.sw ?? 1,
-            },
-        ]);
+        // A save replaces the preview on collaborators' screens when it
+        // arrives; without one, take the preview down now.
+        if (this.shared && !saved) this.host.emitLive({ kind: 'shape', el: null });
+        this.shared = false;
     }
 }

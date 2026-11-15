@@ -8,6 +8,8 @@ export interface RendererOptions {
     /** Draws previews on the live layer; returns true to keep animating. */
     drawLive: (ctx: CanvasRenderingContext2D) => boolean;
     fontFamily?: string;
+    /** Elements a collaborator is changing right now, drawn on the live layer. */
+    remoteHidden?: ReadonlySet<string>;
     /** Upper limit for canvas pixels per CSS pixel. */
     maxPixelRatio?: number;
 }
@@ -165,7 +167,8 @@ export class Renderer {
         const view = viewportRect(this.camera, this.width, this.height);
         const opts = { theme: this.theme, fontFamily: this.opts.fontFamily };
         for (const el of this.opts.getElements()) {
-            if (this.hidden.has(el.id) || !intersects(elementBounds(el), view)) continue;
+            if (this.hidden.has(el.id) || this.opts.remoteHidden?.has(el.id)) continue;
+            if (!intersects(elementBounds(el), view)) continue;
             drawElement(ctx, el, opts);
         }
         this.lastStaticDraw = performance.now();

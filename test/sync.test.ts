@@ -117,6 +117,33 @@ describe('sync through the relay', () => {
         expect((await storage.elements('lesson-4')).length).toBe(0);
     });
 
+    it('shows text while it is typed, then the saved text replaces it', async () => {
+        const relay = await startRelay();
+        const a = new HeadlessBoard('lesson-text');
+        const b = new HeadlessBoard('lesson-text');
+        const ca = client(relay, a, 'teacher');
+        const cb = client(relay, b, 'student');
+        await until(() => ca.peers.length === 1 && cb.peers.length === 1, 8000, 'presence');
+        const text = (txt: string) =>
+            ({ id: 't1', t: 'text', x: 0, y: 0, w: 50, h: 25, txt, fs: 20, c: '#1e1e1e', sw: 1 }) as const;
+        const typing = (txt: string) =>
+            a.emitLive({ kind: 'shape', el: { ...text(txt), z: 0, v: 0, by: '' } });
+        a.store.write(text('hi'));
+        await until(() => b.store.get('t1')?.txt === 'hi', 8000, 'saved text');
+
+        // While typing, the preview stands in for the saved text.
+        typing('hel');
+        await until(() => b.remote.replacing.has('t1'), 8000, 'preview');
+
+        // The last keystroke and the save in the same moment: the queued
+        // preview must not arrive after the saved text and stick.
+        typing('hello');
+        a.store.write(text('hello'));
+        await until(() => b.store.get('t1')?.txt === 'hello', 8000, 'saved edit');
+        await wait(150);
+        expect(b.remote.replacing.size).toBe(0);
+    });
+
     it('refuses a board the token does not cover', async () => {
         const secret = 'test-secret';
         const relay = await startRelay(new MemoryStorage(), 0, { authorize: jwtAuthorizer(secret) });

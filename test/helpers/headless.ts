@@ -24,7 +24,10 @@ export class HeadlessBoard implements SyncTarget {
     }
 
     merge(elements: Iterable<Element>): Element[] {
-        return this.store.merge(elements, 'remote');
+        const merged = this.store.merge(elements, 'remote');
+        // As the real board does: saved elements replace their live previews.
+        this.remote.committed(merged.map((el) => el.id));
+        return merged;
     }
 
     setCamera(c: Camera): void {

@@ -418,7 +418,9 @@ export class SyncClient {
         if (e.origin !== 'local' || !board) return;
         const added: OutboxEntry[] = [];
         for (const el of e.elements) {
+            // A preview still queued must not arrive after the saved element.
             this.strokes.delete(el.id);
+            if (this.shape?.el?.id === el.id) this.shape = null;
             added.push({
                 boardId: board,
                 clientId: this.writerId,

@@ -144,6 +144,8 @@ export class Whiteboard {
 
     private renderer: Renderer;
     private editor: TextEditor;
+    /** The element the text editor covers; tools must not show it again. */
+    private editingId: string | null = null;
     private events = new Emitter<WhiteboardEvents>();
     private tools = new Map<ToolName, Tool>();
     private toolName: ToolName;
@@ -206,7 +208,10 @@ export class Whiteboard {
             root.appendChild(opts.underlay);
         }
 
-        this.remote = new RemoteLayer(() => this.renderer.invalidate());
+        this.remote = new RemoteLayer(
+            (staticToo) => this.renderer.invalidate(staticToo),
+            () => this.opts.fontFamily,
+        );
         this.renderer = new Renderer({
             getElements: () => this.store.elements(),
             drawLive: (ctx) => {
@@ -215,6 +220,7 @@ export class Whiteboard {
                 return remote || local;
             },
             fontFamily: opts.fontFamily,
+            remoteHidden: this.remote.replacing,
             maxPixelRatio: opts.maxPixelRatio,
         });
         this.renderer.theme = this.themeName;
@@ -230,9 +236,11 @@ export class Whiteboard {
             style: () => this.currentStyle,
             theme: () => this.themeName,
             fontFamily: () => this.opts.fontFamily,
+            emitLive: (e) => this.events.emit('live', e),
             hide: (id) => {
+                if (this.editingId) this.renderer.hidden.delete(this.editingId);
+                this.editingId = id;
                 if (id) this.renderer.hidden.add(id);
-                else this.renderer.hidden.clear();
                 this.renderer.invalidate(true);
             },
         });
@@ -630,7 +638,10 @@ export class Whiteboard {
                 this.renderer.invalidate(true);
             },
             unhide: () => {
+                // A double-click opens the editor before the pointer is
+                // released; ending that drag must not show the old text.
                 this.renderer.hidden.clear();
+                if (this.editingId) this.renderer.hidden.add(this.editingId);
                 this.renderer.invalidate(true);
             },
             setCamera: (c) => this.setCamera(c),

@@ -152,8 +152,17 @@ const CURSOR_IDLE_MS = 8_000;
 /** Other people's live activity, drawn on the live layer. */
 export class RemoteLayer {
     private peers = new Map<string, RemotePeer>();
+    /**
+     * Saved elements a peer's preview stands in for (text being typed), kept
+     * off the static layer so the old version doesn't show underneath.
+     */
+    readonly replacing = new Set<string>();
 
-    constructor(private invalidate: () => void) {}
+    constructor(
+        /** staticToo: the replaced elements changed, redraw saved ones too. */
+        private invalidate: (staticToo?: boolean) => void,
+        private fontFamily: () => string | undefined = () => undefined,
+    ) {}
 
     private peer(key: string): RemotePeer {
         let p = this.peers.get(key);
@@ -177,12 +186,12 @@ export class RemoteLayer {
     }
 
     removePeer(key: string): void {
-        if (this.peers.delete(key)) this.invalidate();
+        if (this.peers.delete(key)) this.updateReplacing();
     }
 
     clear(): void {
         this.peers.clear();
-        this.invalidate();
+        this.updateReplacing();
     }
 
     stroke(key: string, id: string, color: string, width: number, start: number, points: number[]): void {
@@ -202,7 +211,7 @@ export class RemoteLayer {
 
     shape(key: string, el: Element | null): void {
         this.peer(key).shape = el;
-        this.invalidate();
+        this.updateReplacing();
     }
 
     cursor(key: string, x: number, y: number, visible: boolean): void {
@@ -229,7 +238,18 @@ export class RemoteLayer {
                 }
             }
         }
-        if (changed) this.invalidate();
+        if (changed) this.updateReplacing();
+    }
+
+    private updateReplacing(): void {
+        const ids = new Set<string>();
+        for (const p of this.peers.values()) if (p.shape) ids.add(p.shape.id);
+        const same = ids.size === this.replacing.size && [...ids].every((id) => this.replacing.has(id));
+        if (!same) {
+            this.replacing.clear();
+            for (const id of ids) this.replacing.add(id);
+        }
+        this.invalidate(!same);
     }
 
     /** Returns true while something animates (laser fading). */
@@ -241,7 +261,7 @@ export class RemoteLayer {
                 if (now - s.updated > STALE_STROKE_MS) p.strokes.delete(id);
                 else s.draw(ctx, theme);
             }
-            if (p.shape) drawElement(ctx, p.shape, { theme });
+            if (p.shape) drawElement(ctx, p.shape, { theme, fontFamily: this.fontFamily() });
             if (p.laser.active && p.laser.draw(ctx, 4 / zoom)) animating = true;
         }
         for (const p of this.peers.values()) {
