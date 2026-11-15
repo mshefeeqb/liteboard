@@ -123,7 +123,7 @@ toolbar.update({ zoom: true });
 | `clear` | `false` | Clear board, which asks for a second tap |
 | `colors`, `widths`, `noteColors` | built in | Choices offered in the panel |
 | `labels` | English | Tooltips, e.g. for translation |
-| `position` | `'auto'` | `'left'`, `'bottom'`, or auto (bottom on narrow boards) |
+| `position` | `'auto'` | `'left'`, `'top'`, `'bottom'`, or auto (bottom on narrow boards) |
 
 In React, `tools`, `toolbar`, `gestures` and `fontFamily` props update live.
 The demo's **Features** button lets you try every switch and copy the

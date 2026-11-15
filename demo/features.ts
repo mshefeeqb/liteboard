@@ -40,7 +40,7 @@ const FONT_CHOICES: Record<string, FontSource | null> = {
 
 interface State {
     tools: ToolName[];
-    toolbar: Required<Pick<ToolbarOptions, 'style' | 'undo' | 'zoom' | 'clear'>>;
+    toolbar: Required<Pick<ToolbarOptions, 'position' | 'style' | 'undo' | 'zoom' | 'clear'>>;
     gestures: { pinchZoom: boolean; twoFingerPan: boolean };
     font: string;
 }
@@ -48,7 +48,7 @@ interface State {
 export function mountFeatures(button: HTMLElement, wb: Whiteboard, toolbar: Toolbar): void {
     const state: State = {
         tools: [...wb.availableTools],
-        toolbar: { style: true, undo: true, zoom: false, clear: false },
+        toolbar: { position: 'auto', style: true, undo: true, zoom: false, clear: false },
         gestures: { pinchZoom: true, twoFingerPan: true },
         font: 'System',
     };
@@ -99,17 +99,20 @@ export function mountFeatures(button: HTMLElement, wb: Whiteboard, toolbar: Tool
             lines.push(`fontFamily: await loadFont(fonts.${Object.entries(fonts).find(([, f]) => f === source)?.[0]}),`);
         }
         const tb = state.toolbar;
+        const toolbarOpts =
+            (tb.position === 'auto' ? '' : `position: '${tb.position}', `) +
+            `style: ${tb.style}, undo: ${tb.undo}, zoom: ${tb.zoom}, clear: ${tb.clear}`;
         return [
             '// Vanilla',
             'const wb = createWhiteboard(el, {',
             ...lines.map((l) => '    ' + l),
             '});',
-            `mountToolbar(wb, { style: ${tb.style}, undo: ${tb.undo}, zoom: ${tb.zoom}, clear: ${tb.clear} });`,
+            `mountToolbar(wb, { ${toolbarOpts} });`,
             '',
             '// React',
             '<Whiteboard',
             `    tools={[${state.tools.map((t) => `'${t}'`).join(', ')}]}`,
-            `    toolbar={{ style: ${tb.style}, undo: ${tb.undo}, zoom: ${tb.zoom}, clear: ${tb.clear} }}`,
+            `    toolbar={{ ${toolbarOpts} }}`,
             `    gestures={{ pinchZoom: ${state.gestures.pinchZoom}, twoFingerPan: ${state.gestures.twoFingerPan} }}`,
             '/>',
         ].join('\n');
@@ -138,6 +141,15 @@ export function mountFeatures(button: HTMLElement, wb: Whiteboard, toolbar: Tool
             void apply();
         });
 
+        const positionSelect = document.createElement('select');
+        positionSelect.innerHTML = (['auto', 'left', 'top', 'bottom'] as const)
+            .map((p) => `<option ${p === state.toolbar.position ? 'selected' : ''}>${p}</option>`)
+            .join('');
+        positionSelect.addEventListener('change', () => {
+            state.toolbar.position = positionSelect.value as State['toolbar']['position'];
+            void apply();
+        });
+
         const code = Object.assign(document.createElement('pre'), { textContent: config() });
         const copy = Object.assign(document.createElement('button'), { textContent: 'Copy config' });
         copy.addEventListener('click', () => {
@@ -160,6 +172,7 @@ export function mountFeatures(button: HTMLElement, wb: Whiteboard, toolbar: Tool
                     }),
                 ),
             ),
+            section('Toolbar position', positionSelect),
             section(
                 'Toolbar buttons',
                 check('Colour & width', state.toolbar.style, (v) => (state.toolbar.style = v)),

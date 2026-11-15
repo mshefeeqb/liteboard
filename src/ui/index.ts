@@ -5,7 +5,7 @@ import { CSS } from './styles';
 
 export interface ToolbarOptions {
     /** 'auto' puts it on the left on wide boards and at the bottom on narrow ones. */
-    position?: 'auto' | 'left' | 'bottom';
+    position?: 'auto' | 'left' | 'top' | 'bottom';
     /** Ink colours offered. */
     colors?: string[];
     /** Stroke widths offered (scene units). */
@@ -277,8 +277,9 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
                   : 'left';
         bar.dataset.pos = pos;
         panel.dataset.pos = pos;
-        // Sit above the toolbar, which wraps to two rows on phones.
+        // Sit beside the toolbar, which wraps to two rows on phones.
         panel.style.bottom = pos === 'bottom' ? `${bar.offsetHeight + 16}px` : '';
+        panel.style.top = pos === 'top' ? `${bar.offsetHeight + 16}px` : '';
     };
 
     const offs = [

@@ -41,9 +41,8 @@ export const CSS = `
   max-height: calc(100% - 16px);
   overflow-y: auto;
 }
-.lb-toolbar[data-pos="bottom"] {
+.lb-toolbar[data-pos="top"], .lb-toolbar[data-pos="bottom"] {
   left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 16px);
@@ -51,9 +50,11 @@ export const CSS = `
   flex-wrap: wrap;
   justify-content: center;
 }
+.lb-toolbar[data-pos="top"] { top: max(8px, env(safe-area-inset-top)); }
+.lb-toolbar[data-pos="bottom"] { bottom: max(8px, env(safe-area-inset-bottom)); }
 .lb-panel { flex-direction: column; gap: 6px; padding: 8px; }
 .lb-panel[data-pos="left"] { left: calc(var(--lb-size) + 22px); top: 50%; transform: translateY(-50%); }
-.lb-panel[data-pos="bottom"] {
+.lb-panel[data-pos="top"], .lb-panel[data-pos="bottom"] {
   left: 50%;
   transform: translateX(-50%);
 }
