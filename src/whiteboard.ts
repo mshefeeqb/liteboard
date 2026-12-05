@@ -17,8 +17,6 @@ import { laserTool } from './tools/laser';
 import { penTool } from './tools/pen';
 import { selectTool } from './tools/select';
 import { shapeTool } from './tools/shape';
-import { ImageCache, parseVideoSrc, parseVideoUrl, VIDEO_FILL, videoAtPlayButton } from './video';
-import { VideoPlayer, type VideoOptions } from './video-player';
 import type { Tool, ToolContext, ToolPointer } from './tools/types';
 import type {
     Camera,
@@ -32,6 +30,8 @@ import type {
     Theme,
     ToolName,
 } from './types';
+import { ImageCache, parseVideoSrc, parseVideoUrl, VIDEO_FILL, videoAtPlayButton } from './video';
+import { VideoPlayer, type VideoOptions } from './video-player';
 
 export const ALL_TOOLS: readonly ToolName[] = [
     'select',
