@@ -901,7 +901,9 @@ export class Whiteboard {
             }
             return;
         }
-        if (isHover(e) && this.tool.hover) {
+        // Only while no pointer is using the tool: a pen hovering beside an
+        // erasing finger must not move or resize the finger's ring.
+        if (this.toolPointer === null && isHover(e) && this.tool.hover) {
             this.lastPointerType = e.pointerType;
             const cursor = this.tool.hover(this.toolPointerFrom(e));
             this.renderer.liveCanvas.style.cursor = cursor ?? this.cursorFor();

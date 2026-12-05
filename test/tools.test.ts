@@ -106,6 +106,7 @@ describe('eraser ring', () => {
 
     it('clears the ring when the pen lifts', () => {
         const tool = eraserTool(context().ctx);
+        tool.hover!(at(10, 10));
         tool.down(at(10, 10));
         tool.up(at(10, 10));
         const r = recorder();
