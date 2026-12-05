@@ -1,5 +1,5 @@
 import { panBy } from '../camera';
-import { videoAtPlayButton } from '../video';
+import { playableVideoAt } from '../video';
 import type { Tool, ToolContext } from './types';
 
 export function handTool(ctx: ToolContext): Tool {
@@ -22,7 +22,7 @@ export function handTool(ctx: ToolContext): Tool {
         },
         hover(p) {
             // A click on the play button plays the video.
-            return videoAtPlayButton(ctx.store.elements(), p, ctx.camera.zoom) ? 'pointer' : undefined;
+            return playableVideoAt(ctx.store.elements(), p, ctx.camera.zoom, ctx.px(5)) ? 'pointer' : undefined;
         },
     };
 }

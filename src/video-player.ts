@@ -45,7 +45,7 @@ export class VideoPlayer {
     private wrap: HTMLDivElement | null = null;
     private closeBtn: HTMLButtonElement | null = null;
     private id: string | null = null;
-    private shown = { x: NaN, y: NaN, w: NaN, h: NaN, zoom: NaN, inside: false };
+    private shown = { x: NaN, y: NaN, w: NaN, h: NaN, zoom: NaN, bx: NaN, by: NaN };
     /** Bumped on every open and close, so a late file URL is dropped. */
     private token = 0;
 
@@ -74,8 +74,10 @@ export class VideoPlayer {
         close.title = 'Close video';
         close.setAttribute('aria-label', 'Close video');
         close.textContent = '×';
+        // On the board, not in the scaled box: same size at any zoom, and kept
+        // on screen however big the box is or wherever it has scrolled.
         close.style.cssText =
-            'position:absolute;right:0;bottom:100%;transform-origin:100% 100%;width:28px;height:28px;' +
+            'position:absolute;left:0;top:0;z-index:2;width:28px;height:28px;' +
             'padding:0;border:0;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;' +
             'font:20px/28px system-ui,sans-serif;cursor:pointer;';
         close.addEventListener('pointerdown', (e) => {
@@ -84,7 +86,6 @@ export class VideoPlayer {
             this.close();
         });
         close.addEventListener('click', () => this.close());
-        wrap.appendChild(close);
 
         const embed = videoEmbedUrl(src);
         if (embed) {
@@ -129,8 +130,8 @@ export class VideoPlayer {
         this.wrap = wrap;
         this.closeBtn = close;
         this.id = el.id;
-        this.shown = { x: NaN, y: NaN, w: NaN, h: NaN, zoom: NaN, inside: false };
-        this.host.root.appendChild(wrap);
+        this.shown = { x: NaN, y: NaN, w: NaN, h: NaN, zoom: NaN, bx: NaN, by: NaN };
+        this.host.root.append(wrap, close);
         this.sync();
         this.host.changed(el.id);
     }
@@ -138,9 +139,16 @@ export class VideoPlayer {
     close(): void {
         if (!this.wrap) return;
         this.token++;
-        // Stop playback before removal, so audio can't linger.
-        this.wrap.querySelector('video')?.pause();
+        // Stop playback and drop the media buffer, so neither audio nor the
+        // download lingers until garbage collection.
+        const video = this.wrap.querySelector('video');
+        if (video) {
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+        }
         this.wrap.remove();
+        this.closeBtn?.remove();
         this.wrap = null;
         this.closeBtn = null;
         this.id = null;
@@ -179,21 +187,16 @@ export class VideoPlayer {
             this.wrap.style.width = `${el.w}px`;
             this.wrap.style.height = `${el.h}px`;
         }
-        const btn = this.closeBtn;
-        if (btn) {
-            if (z !== s.zoom) {
-                // Same size on screen at any zoom.
-                btn.style.transform = `scale(${1 / z})`;
-            }
-            // Above the box, or inside it when the box touches the top edge.
-            const inside = ty < 36;
-            if (inside !== s.inside) {
-                btn.style.bottom = inside ? 'auto' : '100%';
-                btn.style.top = inside ? '0' : 'auto';
-                btn.style.transformOrigin = inside ? '100% 0' : '100% 100%';
-            }
+        // Close button: above the box's top-right corner, or just inside it
+        // when there is no room, always within the board.
+        const right = tx + el.w * z;
+        const clamp = (v: number, max: number) => Math.max(4, Math.min(v, max - 32));
+        const bx = clamp(right - 28, width || right);
+        const by = clamp(ty >= 36 ? ty - 32 : ty + 4, height || ty + 36);
+        if (this.closeBtn && (bx !== s.bx || by !== s.by)) {
+            this.closeBtn.style.transform = `translate(${bx}px, ${by}px)`;
         }
-        this.shown = { x: tx, y: ty, w: el.w, h: el.h, zoom: z, inside: ty < 36 };
+        this.shown = { x: tx, y: ty, w: el.w, h: el.h, zoom: z, bx, by };
     }
 
     destroy(): void {

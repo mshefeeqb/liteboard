@@ -253,7 +253,9 @@ watches their own copy.
   `video.resolveFile(ref)` (http, https or blob). The player is a
   `<video controls preload="metadata">`.
 - **Older clients:** a video is a `rect` with a `vid` field, so boards
-  with videos still open on earlier versions, which show a dark box.
+  with videos still open on earlier versions, which show a dark box. If
+  such a client moves or restyles that box, its version (without `vid`)
+  wins and the video becomes a plain box: update every client together.
 
 ```ts
 createWhiteboard(el, {

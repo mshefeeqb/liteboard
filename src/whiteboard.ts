@@ -30,7 +30,7 @@ import type {
     Theme,
     ToolName,
 } from './types';
-import { ImageCache, parseVideoSrc, parseVideoUrl, VIDEO_FILL, videoAtPlayButton } from './video';
+import { ImageCache, parseVideoSrc, parseVideoUrl, playableVideoAt, VIDEO_FILL } from './video';
 import { VideoPlayer, type VideoOptions } from './video-player';
 
 export const ALL_TOOLS: readonly ToolName[] = [
@@ -155,6 +155,7 @@ export class Whiteboard {
     private renderer: Renderer;
     private editor: TextEditor;
     private video: VideoPlayer;
+    private thumbnails: ImageCache | undefined;
     /** A press on a video's play button; it plays if released as a tap. */
     private videoTap: { id: string; pointerId: number; x: number; y: number } | null = null;
     /** The element the text editor covers; tools must not show it again. */
@@ -221,6 +222,9 @@ export class Whiteboard {
             root.appendChild(opts.underlay);
         }
 
+        if (opts.video?.thumbnails !== false) {
+            this.thumbnails = new ImageCache(() => this.renderer.invalidate(true));
+        }
         this.remote = new RemoteLayer(
             (staticToo) => this.renderer.invalidate(staticToo),
             () => this.opts.fontFamily,
@@ -235,10 +239,7 @@ export class Whiteboard {
             fontFamily: opts.fontFamily,
             remoteHidden: this.remote.replacing,
             maxPixelRatio: opts.maxPixelRatio,
-            image:
-                opts.video?.thumbnails === false
-                    ? undefined
-                    : new ImageCache(() => this.renderer.invalidate(true)).get,
+            image: this.thumbnails?.get,
         });
         this.renderer.theme = this.themeName;
         this.renderer.background = opts.background;
@@ -685,6 +686,7 @@ export class Whiteboard {
     destroy(): void {
         clearTimeout(this.underlayTimer);
         this.video.destroy();
+        this.thumbnails?.destroy();
         this.editor.commit();
         this.resizeObserver.disconnect();
         this.cleanups.forEach((fn) => fn());
@@ -943,7 +945,8 @@ export class Whiteboard {
         if (this.spaceDown) return null;
         if (!this.readOnlyFlag && this.toolName !== 'select' && this.toolName !== 'hand') return null;
         const p = screenToScene(this.cam, screen);
-        return videoAtPlayButton(this.store.elements(), p, this.cam.zoom);
+        const tolerance = (this.lastPointerType === 'touch' ? 10 : 5) / this.cam.zoom;
+        return playableVideoAt(this.store.elements(), p, this.cam.zoom, tolerance);
     }
 
     private onPointerDown = (e: PointerEvent) => {

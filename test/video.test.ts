@@ -10,6 +10,7 @@ import {
     isVideo,
     parseVideoSrc,
     parseVideoUrl,
+    playableVideoAt,
     videoAt,
     videoAtPlayButton,
     videoEmbedUrl,
@@ -126,10 +127,22 @@ describe('video elements in storage and on the wire', () => {
         expect(back).toEqual(el);
     });
 
-    it('keeps `vid` only on boxes and rejects oversized values', () => {
+    it('keeps `vid` only on boxes and only when playable; the box itself survives', () => {
         expect(decodeElement({ ...video('vimeo:1'), t: 'ellipse' })!.vid).toBeUndefined();
-        expect(decodeElement(video('x'.repeat(600)))).toBeNull();
-        expect(decodeElement({ ...video('vimeo:1'), vid: 42 })).toBeNull();
+        for (const vid of ['x'.repeat(600), 42, 'https://evil.example/x.mp4', 'é'.repeat(400)]) {
+            const el = decodeElement({ ...video('vimeo:1'), vid });
+            expect(el).not.toBeNull();
+            expect(el!.vid).toBeUndefined();
+        }
+    });
+
+    it('drops a bad binary `vid` instead of failing the element', () => {
+        for (const vid of ['youtube:bad', 'é'.repeat(400), 'file:../x']) {
+            const back = decodeElementBinary(encodeElementBinary(video(vid)));
+            expect(back.vid).toBeUndefined();
+            expect(back.t).toBe('rect');
+        }
+        expect(decodeElementBinary(encodeElementBinary(video('vimeo:1', { t: 'ellipse' }))).vid).toBeUndefined();
     });
 
     it('round-trips through the binary format', () => {
@@ -178,6 +191,27 @@ describe('video geometry', () => {
         expect(videoAtPlayButton([el], near, 1)?.id).toBe('v1');
         expect(videoAt([el], { x: el.x + 5, y: el.y + 5 })?.id).toBe('v1');
         expect(isVideo({ ...el, t: 'ellipse' })).toBe(false);
+    });
+
+    it('does not play a video through something drawn over its play button', () => {
+        const note: Element = {
+            id: 'n1',
+            t: 'note',
+            x: centre.x - 50,
+            y: centre.y - 50,
+            w: 100,
+            h: 100,
+            c: '#1e1e1e',
+            fill: '#ffec99',
+            sw: 1,
+            z: 9,
+            v: 1,
+            by: 'abc',
+        };
+        expect(playableVideoAt([el], centre, 1, 5)?.id).toBe('v1');
+        expect(playableVideoAt([el, note], centre, 1, 5)).toBeNull();
+        // The note under the video doesn't matter.
+        expect(playableVideoAt([note, el], centre, 1, 5)?.id).toBe('v1');
     });
 });
 

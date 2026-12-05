@@ -1,5 +1,5 @@
 import type { Element, ElementType } from '../types';
-import { MAX_VIDEO_SRC } from '../video';
+import { MAX_VIDEO_SRC, parseVideoSrc } from '../video';
 import { ProtocolError, Reader, Writer } from './buffer';
 
 /**
@@ -31,6 +31,7 @@ const MAX_POINTS = 20_000;
 const MAX_TEXT = 10_000;
 
 const HEX = /^#[0-9a-f]{6}$/;
+const utf8 = new TextDecoder();
 
 function writeColor(w: Writer, c: string): void {
     const lower = c.toLowerCase();
@@ -140,8 +141,10 @@ export function readElement(r: Reader): Element {
     if (flags & FS) el.fs = r.tenth();
     if (flags & DEL) el.del = 1;
     if (flags & VID) {
-        const vid = r.str(MAX_VIDEO_SRC);
-        if (t === 'rect') el.vid = vid;
+        // Read whatever length it has (the block bounds it), and keep it only
+        // when it is a playable source: a bad value never fails the element.
+        const vid = utf8.decode(r.bytes(r.uint()));
+        if (t === 'rect' && vid.length <= MAX_VIDEO_SRC && parseVideoSrc(vid)) el.vid = vid;
     }
     return el;
 }

@@ -1,5 +1,5 @@
 import type { Element, ElementType, Scene } from '../types';
-import { MAX_VIDEO_SRC } from '../video';
+import { parseVideoSrc } from '../video';
 
 /**
  * Wire and storage format. Points become integers in tenths of a scene unit,
@@ -116,11 +116,9 @@ export function decodeElement(raw: unknown): Element | null {
         if (!isNum(r.fs)) return null;
         el.fs = r.fs;
     }
-    if (r.vid !== undefined) {
-        // Only boxes can be videos; elsewhere the field is ignored.
-        if (!isStr(r.vid, MAX_VIDEO_SRC)) return null;
-        if (el.t === 'rect') el.vid = r.vid;
-    }
+    // Only boxes can be videos, and only with a source this version can
+    // play; anything else is dropped and the box stays a plain box.
+    if (el.t === 'rect' && parseVideoSrc(r.vid)) el.vid = r.vid as string;
     if (r.del) el.del = 1;
     return el;
 }

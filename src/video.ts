@@ -1,3 +1,4 @@
+import { hitTest } from './model/geometry';
 import type { Element, Point } from './types';
 
 /**
@@ -183,6 +184,27 @@ export function videoAtPlayButton(
     return null;
 }
 
+/**
+ * The video whose play button is at `p`, unless something drawn over it
+ * (a note, a shape, a stroke) is what is under `p`. `tolerance` is the
+ * selection reach in scene units.
+ */
+export function playableVideoAt(
+    elements: readonly Element[],
+    p: Point,
+    zoom: number,
+    tolerance: number,
+): Element | null {
+    const video = videoAtPlayButton(elements, p, zoom);
+    if (!video) return null;
+    for (let i = elements.length - 1; i >= 0; i--) {
+        const el = elements[i];
+        if (el === video) return video;
+        if (el.vid === undefined && hitTest(el, p, tolerance, 'area')) return null;
+    }
+    return video;
+}
+
 /** The top video under `p`. */
 export function videoAt(elements: readonly Element[], p: Point): Element | null {
     for (let i = elements.length - 1; i >= 0; i--) {
@@ -196,26 +218,62 @@ export function videoAt(elements: readonly Element[], p: Point): Element | null 
 
 /**
  * Loads thumbnails on demand: the renderer asks only for videos on screen,
- * and gets null until the image has arrived (then the board redraws).
+ * and gets null until the image has arrived and been decoded. Arrivals in
+ * the same moment share one redraw.
  */
 export class ImageCache {
     private images = new Map<string, HTMLImageElement | null>();
+    private ready = new Set<string>();
+    private timer = 0;
+    private destroyed = false;
 
     constructor(private onLoad: () => void) {}
 
     get = (url: string): HTMLImageElement | null => {
+        if (this.destroyed) return null;
         let img = this.images.get(url);
         if (img === undefined) {
-            if (this.images.size > 200) this.images.clear();
+            if (this.images.size >= 32) this.clear();
             img = new Image();
-            img.decoding = 'async';
+            // CORS (i.ytimg.com allows it), so drawing the thumbnail never
+            // taints the board canvas: board captures keep working.
+            img.crossOrigin = 'anonymous';
             img.referrerPolicy = 'no-referrer';
+            img.src = url;
+            this.images.set(url, img);
             const el = img;
-            el.onload = () => this.onLoad();
-            el.onerror = () => this.images.set(url, null);
-            el.src = url;
-            this.images.set(url, el);
+            // Decode off the main thread before the first draw needs it.
+            el.decode().then(
+                () => {
+                    if (this.images.get(url) !== el) return;
+                    this.ready.add(url);
+                    this.redrawSoon();
+                },
+                () => {
+                    if (this.images.get(url) === el) this.images.set(url, null);
+                },
+            );
         }
-        return img && img.complete && img.naturalWidth > 0 ? img : null;
+        return img && this.ready.has(url) ? img : null;
     };
+
+    private redrawSoon(): void {
+        if (this.timer || this.destroyed) return;
+        this.timer = window.setTimeout(() => {
+            this.timer = 0;
+            if (!this.destroyed) this.onLoad();
+        }, 100);
+    }
+
+    private clear(): void {
+        for (const img of this.images.values()) if (img) img.src = '';
+        this.images.clear();
+        this.ready.clear();
+    }
+
+    destroy(): void {
+        this.destroyed = true;
+        clearTimeout(this.timer);
+        this.clear();
+    }
 }
