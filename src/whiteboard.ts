@@ -17,7 +17,7 @@ import { laserTool } from './tools/laser';
 import { penTool } from './tools/pen';
 import { selectTool } from './tools/select';
 import { shapeTool } from './tools/shape';
-import type { Tool, ToolContext, ToolPointer } from './tools/types';
+import { isHover, type Tool, type ToolContext, type ToolPointer } from './tools/types';
 import type {
     Camera,
     ChangeEvent,
@@ -901,8 +901,8 @@ export class Whiteboard {
             }
             return;
         }
-        if (e.pointerType === 'mouse' && e.buttons === 0 && this.tool.hover) {
-            this.lastPointerType = 'mouse';
+        if (isHover(e) && this.tool.hover) {
+            this.lastPointerType = e.pointerType;
             const cursor = this.tool.hover(this.toolPointerFrom(e));
             this.renderer.liveCanvas.style.cursor = cursor ?? this.cursorFor();
         }

@@ -3,6 +3,9 @@ import { drawElement } from '../render/draw';
 import type { Point } from '../types';
 import type { Tool, ToolContext } from './types';
 
+const RING_LIGHT = 'rgba(255, 255, 255, 0.9)';
+const RING_DARK = '#343a40';
+
 /** Erases whole elements the pointer passes over, committed as one undo step. */
 export function eraserTool(ctx: ToolContext): Tool {
     const erasing = new Set<string>();
@@ -77,10 +80,16 @@ export function eraserTool(ctx: ToolContext): Tool {
                 c.globalAlpha = 1;
             }
             if (cursor) {
+                // A light halo under a dark ring (reversed in dark theme), so
+                // the ring shows over PDF pages, images and ink alike.
+                const dark = ctx.theme === 'dark';
                 c.beginPath();
                 c.arc(cursor.x, cursor.y, radius(), 0, Math.PI * 2);
-                c.lineWidth = ctx.px(1);
-                c.strokeStyle = ctx.theme === 'dark' ? '#adb5bd' : '#868e96';
+                c.lineWidth = ctx.px(3);
+                c.strokeStyle = dark ? RING_DARK : RING_LIGHT;
+                c.stroke();
+                c.lineWidth = ctx.px(1.25);
+                c.strokeStyle = dark ? RING_LIGHT : RING_DARK;
                 c.stroke();
             }
             return false;

@@ -46,12 +46,20 @@ export interface Tool {
     cancel(): void;
     /** Draws previews on the live layer; returns true while animating. */
     drawLive?(ctx: CanvasRenderingContext2D): boolean;
-    /** Cursor for a hovering mouse. */
+    /** Cursor for a hovering mouse or pen. */
     hover?(p: Point): string | undefined;
     doubleClick?(p: ToolPointer): void;
     /** Returns true when the key was handled. */
     keyDown?(e: KeyboardEvent): boolean;
     deactivate?(): void;
+}
+
+/**
+ * A mouse or pen moving with no button pressed. A stylus over a tablet hovers
+ * like a mouse; touch has no hover.
+ */
+export function isHover(e: { pointerType: string; buttons: number }): boolean {
+    return (e.pointerType === 'mouse' || e.pointerType === 'pen') && e.buttons === 0;
 }
 
 /** A complete element for previews, which never reach the store. */
