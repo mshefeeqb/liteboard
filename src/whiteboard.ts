@@ -437,23 +437,40 @@ export class Whiteboard {
         if (text && this.editor.isOpen) this.editor.restyle(text);
         if (this.selected.size > 0 && !this.readOnlyFlag) {
             const updates: Element[] = [];
+            const editing = this.editor.editingId;
             for (const id of this.selected) {
                 const el = this.store.get(id);
                 // Videos keep their look.
                 if (!el || el.del || el.vid !== undefined) continue;
-                const next = text && (el.t === 'text' || el.t === 'note') ? this.restyleText(el, text) : { ...el };
+                const isText = el.t === 'text' || el.t === 'note';
+                // The text being typed takes font settings through the
+                // editor, which saves them with the text as one step.
+                const restyle = text !== null && isText && id !== editing;
+                const next = restyle ? this.restyleText(el, text) : { ...el };
+                let changed = restyle;
                 if (el.t === 'note') {
-                    if (patch.noteColor !== undefined) next.fill = patch.noteColor;
-                    if (patch.noteColor !== undefined || text) updates.push(next);
+                    if (patch.noteColor !== undefined) {
+                        next.fill = patch.noteColor;
+                        changed = true;
+                    }
+                    if (changed) updates.push(next);
                     continue;
                 }
-                if (patch.color !== undefined) next.c = patch.color;
-                if (patch.strokeWidth !== undefined && el.t !== 'text') next.sw = patch.strokeWidth;
+                if (patch.color !== undefined) {
+                    next.c = patch.color;
+                    changed = true;
+                }
+                if (patch.strokeWidth !== undefined && el.t !== 'text') {
+                    next.sw = patch.strokeWidth;
+                    changed = true;
+                }
                 if ('fill' in patch && (el.t === 'rect' || el.t === 'ellipse')) {
                     if (patch.fill) next.fill = patch.fill;
                     else delete next.fill;
+                    changed = true;
                 }
-                updates.push(next);
+                // Font settings leave strokes and shapes as they are.
+                if (changed) updates.push(next);
             }
             if (updates.length > 0) this.history.commit(updates);
         }

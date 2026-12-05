@@ -129,6 +129,22 @@ describe('history', () => {
         expect([h.redo() && xs(), h.redo() && xs(), h.redo() && xs(), h.redo() && xs()]).toEqual([el.x, 10, 20, 30]);
     });
 
+    it('undoes several moves of a whole selection in turn', () => {
+        const s = new Store('a');
+        const h = new History(s);
+        h.commit([pen('p', [0, 0, 1, 1]), pen('q', [5, 5, 6, 6])]);
+        const x0 = [s.get('p')!.x, s.get('q')!.x];
+        for (const dx of [10, 20]) h.commit(['p', 'q'].map((id) => ({ ...s.get(id)!, x: s.get(id)!.x + dx })));
+        const xs = () => [s.get('p')!.x, s.get('q')!.x];
+        h.undo();
+        expect(xs()).toEqual([x0[0] + 10, x0[1] + 10]);
+        h.undo();
+        expect(xs()).toEqual(x0);
+        h.redo();
+        h.redo();
+        expect(xs()).toEqual([x0[0] + 30, x0[1] + 30]);
+    });
+
     it("still stops at someone else's change between my edits", () => {
         const mine = new Store('a');
         const h = new History(mine);

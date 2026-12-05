@@ -51,6 +51,11 @@ export class TextEditor {
         return this.area !== null;
     }
 
+    /** The id of the text or note being typed, if any. */
+    get editingId(): string | null {
+        return this.area ? this.id : null;
+    }
+
     open(base: Element | null, at?: Point): void {
         this.commit();
         const style = this.host.style();
@@ -58,7 +63,8 @@ export class TextEditor {
         this.id = base?.id ?? nanoid();
         this.shared = false;
         this.note = base?.t === 'note' ? base : null;
-        this.fontSize = base?.fs ?? style.fontSize;
+        // An element without a size is drawn at 20; keep it that way.
+        this.fontSize = base ? (base.fs ?? 20) : style.fontSize;
         // An existing text keeps its look; new text takes the style's.
         this.ff = base ? base.ff : style.fontFamily === 'hand' ? undefined : style.fontFamily;
         this.ta = base ? base.ta : style.textAlign === 'left' ? undefined : style.textAlign;
@@ -140,9 +146,14 @@ export class TextEditor {
             return;
         }
         ta.style.color = inkColor(this.color, this.host.theme());
+        // Lines align within the text's own width, as on the canvas; the
+        // caret's room goes past the end, outside that width.
+        ta.style.paddingRight = '0px';
         ta.style.width = '1px';
         ta.style.height = '1px';
-        ta.style.width = `${ta.scrollWidth + size}px`;
+        const w = ta.scrollWidth;
+        if (this.ta) ta.style.paddingRight = `${size}px`;
+        ta.style.width = `${w + size}px`;
         ta.style.height = `${ta.scrollHeight}px`;
     };
 
@@ -206,7 +217,7 @@ export class TextEditor {
         this.note = null;
         const unchanged =
             (base?.txt ?? '') === txt &&
-            (!base || (base.fs === el?.fs && base.ff === el?.ff && base.ta === el?.ta));
+            (!base || ((base.fs ?? 20) === el?.fs && base.ff === el?.ff && base.ta === el?.ta));
         let saved = false;
         if (el && !unchanged) {
             this.host.history.commit([el]);

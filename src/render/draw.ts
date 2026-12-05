@@ -317,9 +317,16 @@ function textAlignFor(ta: Element['ta']): CanvasTextAlign {
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
+let measureFont = '';
+
 function measurer(fontSize: number, family?: string): CanvasRenderingContext2D | null {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
-    if (measureCtx) measureCtx.font = textFont(fontSize, family);
+    const font = textFont(fontSize, family);
+    // Setting the font makes the browser parse it again.
+    if (measureCtx && font !== measureFont) {
+        measureCtx.font = font;
+        measureFont = font;
+    }
     return measureCtx;
 }
 
@@ -362,7 +369,7 @@ export function wrapText(txt: string, fontSize: number, width: number, family?: 
         }
         out.push(line.trimEnd());
     }
-    if (wrapCache.size > 500) wrapCache.clear();
+    if (wrapCache.size >= 500) wrapCache.delete(wrapCache.keys().next().value!);
     wrapCache.set(key, out);
     return out;
 }

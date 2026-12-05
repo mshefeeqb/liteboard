@@ -280,7 +280,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
     const row = () => Object.assign(document.createElement('div'), { className: 'lb-row' });
     const pick = (b: HTMLButtonElement, on: boolean) => {
         b.setAttribute('aria-pressed', String(on));
-        panel.lastElementChild?.appendChild(keepFocus(b));
+        panel.lastElementChild?.appendChild(b);
     };
 
     /** Font, size and alignment: for text and notes. */
