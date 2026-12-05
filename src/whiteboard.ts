@@ -637,12 +637,13 @@ export class Whiteboard {
         };
         let x = round1(at.x - w / 2);
         let y = round1(at.y - h / 2);
-        // A second video pasted in the same view lands beside the first.
+        // A second video added in the same view is stepped down and right by
+        // a third of its size, so both play buttons stay clear.
         const taken = (px: number, py: number) =>
             this.store.elements().some((e) => e.vid !== undefined && Math.abs(e.x - px) < 1 && Math.abs(e.y - py) < 1);
         for (let i = 0; i < 20 && !opts.at && taken(x, y); i++) {
-            x = round1(x + 24 / zoom);
-            y = round1(y + 24 / zoom);
+            x = round1(x + w / 3);
+            y = round1(y + h / 3);
         }
         const [el] = this.history.commit([
             {
