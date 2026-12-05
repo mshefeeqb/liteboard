@@ -1,4 +1,4 @@
-import { clampZoom, fitRect, panBy, screenToScene, viewportRect, zoomAt } from './camera';
+import { clampZoom, fitRect, panBy, sceneToScreen, screenToScene, viewportRect, zoomAt } from './camera';
 import { Emitter } from './emitter';
 import { exportPNG, exportSVG, type ExportOptions } from './export';
 import { decodeScene, encodeScene } from './model/codec';
@@ -280,8 +280,8 @@ export class Whiteboard {
         });
 
         const ctx = this.toolContext();
-        this.tools.set('select', selectTool(ctx));
-        this.tools.set('hand', handTool(ctx));
+        this.tools.set('select', this.contentVideoHover(selectTool(ctx)));
+        this.tools.set('hand', this.contentVideoHover(handTool(ctx)));
         this.tools.set('pen', penTool(ctx));
         this.tools.set('eraser', eraserTool(ctx));
         this.tools.set('laser', laserTool(ctx));
@@ -913,6 +913,21 @@ export class Whiteboard {
         return hit && !this.topElementAt(p) ? hit : null;
     }
 
+    /** Content videos play on click, so hovering one shows a pointer. */
+    private contentVideoHover(tool: Tool): Tool {
+        const hover = tool.hover;
+        if (!hover) return tool;
+        return {
+            ...tool,
+            hover: (p) => {
+                const cursor = hover(p);
+                if (cursor !== undefined && cursor !== 'default') return cursor;
+                const screen = sceneToScreen(this.cam, p);
+                return this.playTarget(screen) ? 'pointer' : cursor;
+            },
+        };
+    }
+
     private elementTarget(el: Element): VideoTarget | null {
         const src = parseVideoSrc(el.vid);
         if (!src) return null;
@@ -1065,11 +1080,7 @@ export class Whiteboard {
         }
         if (e.pointerType === 'mouse' && e.buttons === 0 && this.tool.hover) {
             this.lastPointerType = 'mouse';
-            let cursor = this.tool.hover(this.toolPointerFrom(e));
-            // Content videos play on click, like a video box's play button.
-            if ((cursor === undefined || cursor === 'default') && this.playTarget(this.screenPoint(e))) {
-                cursor = 'pointer';
-            }
+            const cursor = this.tool.hover(this.toolPointerFrom(e));
             this.renderer.liveCanvas.style.cursor = cursor ?? this.cursorFor();
         }
     };
