@@ -1,8 +1,10 @@
 import { elementBounds, unionRect } from './model/geometry';
 import {
+    alignAnchor,
     arrowHead,
     DEFAULT_FONT,
     drawElement,
+    elementFont,
     inkColor,
     lastSegment,
     LINE_HEIGHT,
@@ -81,6 +83,9 @@ const points = (el: Element, pts: number[]) => {
     return s.trim();
 };
 
+const anchor = (ta: Element['ta']) =>
+    ta === 'center' ? ' text-anchor="middle"' : ta === 'right' ? ' text-anchor="end"' : '';
+
 export function exportSVG(elements: readonly Element[], opts: ExportOptions = {}): string {
     const region = exportRegion(elements, opts);
     const theme = opts.theme ?? 'light';
@@ -139,29 +144,34 @@ export function exportSVG(elements: readonly Element[], opts: ExportOptions = {}
             case 'note': {
                 const fs = el.fs ?? 20;
                 const r = Math.min(8, el.w / 8, el.h / 8);
-                const lines = wrapText(el.txt ?? '', fs, el.w - NOTE_PADDING * 2, opts.fontFamily)
+                const inner = el.w - NOTE_PADDING * 2;
+                const family = elementFont(el.ff, opts.fontFamily);
+                const x = el.x + NOTE_PADDING + alignAnchor(el.ta, inner);
+                const lines = wrapText(el.txt ?? '', fs, inner, family)
                     .map(
                         (line, i) =>
-                            `<tspan x="${el.x + NOTE_PADDING}" y="${el.y + NOTE_PADDING + i * fs * LINE_HEIGHT + (fs * (LINE_HEIGHT - 1)) / 2}">${esc(line)}</tspan>`,
+                            `<tspan x="${x}" y="${el.y + NOTE_PADDING + i * fs * LINE_HEIGHT + (fs * (LINE_HEIGHT - 1)) / 2}">${esc(line)}</tspan>`,
                     )
                     .join('');
                 out.push(
                     `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${esc(el.fill ?? '#ffec99')}"/>`,
-                    `<text font-family="${font}" font-size="${fs}" fill="${NOTE_TEXT}" dominant-baseline="text-before-edge" xml:space="preserve">${lines}</text>`,
+                    `<text font-family="${family ? esc(family) : font}" font-size="${fs}" fill="${NOTE_TEXT}"${anchor(el.ta)} dominant-baseline="text-before-edge" xml:space="preserve">${lines}</text>`,
                 );
                 break;
             }
             case 'text': {
                 const fs = el.fs ?? 20;
+                const family = elementFont(el.ff, opts.fontFamily);
+                const x = el.x + alignAnchor(el.ta, el.w);
                 const lines = (el.txt ?? '')
                     .split('\n')
                     .map(
                         (line, i) =>
-                            `<tspan x="${el.x}" y="${el.y + i * fs * LINE_HEIGHT + (fs * (LINE_HEIGHT - 1)) / 2}">${esc(line)}</tspan>`,
+                            `<tspan x="${x}" y="${el.y + i * fs * LINE_HEIGHT + (fs * (LINE_HEIGHT - 1)) / 2}">${esc(line)}</tspan>`,
                     )
                     .join('');
                 out.push(
-                    `<text font-family="${font}" font-size="${fs}" fill="${c}" dominant-baseline="text-before-edge" xml:space="preserve">${lines}</text>`,
+                    `<text font-family="${family ? esc(family) : font}" font-size="${fs}" fill="${c}"${anchor(el.ta)} dominant-baseline="text-before-edge" xml:space="preserve">${lines}</text>`,
                 );
                 break;
             }

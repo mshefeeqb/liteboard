@@ -91,4 +91,8 @@ export const CSS = `
 .lb-btn.lb-zoom { width: auto; min-width: var(--lb-size); padding: 0 6px; font-variant-numeric: tabular-nums; font-size: 12px; }
 .lb-btn.lb-armed { background: #e03131; color: #fff; }
 .lb-width { width: 22px; border-radius: 6px; background: currentColor; }
+.lb-aa, .lb-text .lb-dot { display: none; }
+.lb-text .lb-aa { display: inline; font-weight: 600; font-size: 15px; }
+.lb-aa-sample { font-size: 17px; line-height: 1; }
+.lb-size-label { font-weight: 600; font-size: 13px; }
 `;

@@ -48,6 +48,8 @@ low-end devices. This page tracks what is done and what is next.
   (`style`, `undo`, `zoom`, `clear`) and `toolbar.update`, all live.
 - Optional fonts (`loadFont`, `fonts.excalifont`, Kalam, Patrick Hand,
   Caveat) and cursors that show the pen's colour and size.
+- Text options: font (hand-drawn, normal, code), size presets and
+  alignment per text and note.
 - Videos that come with the content (underlay embeds and imported
   Excalidraw embeds), played locally on demand with one player at a time.
 

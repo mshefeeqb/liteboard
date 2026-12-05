@@ -2,6 +2,7 @@ import { sceneToScreen } from './camera';
 import { nanoid, round1 } from './model/geometry';
 import type { History } from './model/history';
 import {
+    elementFont,
     inkColor,
     LINE_HEIGHT,
     measureText,
@@ -31,7 +32,7 @@ interface EditorHost {
  * boards, destroy) saves the text: typed text is never dropped.
  */
 export class TextEditor {
-    private ta: HTMLTextAreaElement | null = null;
+    private area: HTMLTextAreaElement | null = null;
     private base: Element | null = null;
     /** The element's id, chosen up front so the live preview and the save match. */
     private id = '';
@@ -39,13 +40,15 @@ export class TextEditor {
     private shared = false;
     private at: Point = { x: 0, y: 0 };
     private fontSize = 20;
+    private ff: Element['ff'];
+    private ta: Element['ta'];
     private color = '#1e1e1e';
     private note: Element | null = null;
 
     constructor(private host: EditorHost) {}
 
     get isOpen(): boolean {
-        return this.ta !== null;
+        return this.area !== null;
     }
 
     open(base: Element | null, at?: Point): void {
@@ -56,6 +59,9 @@ export class TextEditor {
         this.shared = false;
         this.note = base?.t === 'note' ? base : null;
         this.fontSize = base?.fs ?? style.fontSize;
+        // An existing text keeps its look; new text takes the style's.
+        this.ff = base ? base.ff : style.fontFamily === 'hand' ? undefined : style.fontFamily;
+        this.ta = base ? base.ta : style.textAlign === 'left' ? undefined : style.textAlign;
         this.color = base?.c ?? style.color;
         // Put the first line's centre where the user tapped.
         this.at = base
@@ -85,7 +91,7 @@ export class TextEditor {
                 this.commit();
             }
         });
-        this.ta = ta;
+        this.area = ta;
         this.host.root.appendChild(ta);
         if (base) this.host.hide(base.id);
         this.layout();
@@ -94,17 +100,33 @@ export class TextEditor {
         if (base) ta.select();
     }
 
+    /** Font, size or alignment changed while typing (the style panel). */
+    restyle(patch: { fs?: number; ff?: Element['ff']; ta?: Element['ta'] }): void {
+        if (!this.area) return;
+        if (patch.fs !== undefined) this.fontSize = patch.fs;
+        if ('ff' in patch) this.ff = patch.ff;
+        if ('ta' in patch) this.ta = patch.ta;
+        this.layout();
+        this.share();
+        this.area.focus({ preventScroll: true });
+    }
+
+    private family(): string | undefined {
+        return elementFont(this.ff, this.host.fontFamily());
+    }
+
     /** Follows the camera. */
     layout = (): void => {
-        const ta = this.ta;
+        const ta = this.area;
         if (!ta) return;
         const cam = this.host.camera();
         const p = sceneToScreen(cam, this.at);
         const size = this.fontSize * cam.zoom;
         ta.style.left = `${p.x}px`;
         ta.style.top = `${p.y}px`;
-        ta.style.font = textFont(size, this.host.fontFamily());
+        ta.style.font = textFont(size, this.family());
         ta.style.lineHeight = String(LINE_HEIGHT);
+        ta.style.textAlign = this.ta ?? 'left';
         if (this.note) {
             // Cover the note: same paper, same padding, text wraps inside.
             const note = this.note;
@@ -126,7 +148,7 @@ export class TextEditor {
 
     /** Sends the text as it stands to collaborators, as a live preview. */
     private share(): void {
-        const ta = this.ta;
+        const ta = this.area;
         if (!ta) return;
         const el = this.build(ta.value.replace(/\s+$/, ''));
         // Empty new text has nothing to show; an emptied existing element
@@ -142,14 +164,14 @@ export class TextEditor {
         const note = this.note;
         if (note) {
             // The note grows to fit its text; it never shrinks under the user.
-            const lines = wrapText(txt, this.fontSize, note.w - NOTE_PADDING * 2, this.host.fontFamily());
+            const lines = wrapText(txt, this.fontSize, note.w - NOTE_PADDING * 2, this.family());
             const needed = lines.length * this.fontSize * LINE_HEIGHT + NOTE_PADDING * 2;
-            return { ...note, txt, h: Math.max(note.h, Math.ceil(needed)) };
+            return withText({ ...note, txt, fs: this.fontSize, h: Math.max(note.h, Math.ceil(needed)) }, this.ff, this.ta);
         }
         if (!txt) return null;
         const base = this.base;
-        const { w, h } = measureText(txt, this.fontSize, this.host.fontFamily());
-        return {
+        const { w, h } = measureText(txt, this.fontSize, this.family());
+        return withText({
             ...(base ?? {}),
             id: this.id,
             t: 'text',
@@ -161,14 +183,14 @@ export class TextEditor {
             fs: this.fontSize,
             c: this.color,
             sw: base?.sw ?? 1,
-        };
+        }, this.ff, this.ta);
     }
 
     /** Saves and closes. Empty text deletes the element. */
     commit(): void {
-        const ta = this.ta;
+        const ta = this.area;
         if (!ta) return;
-        this.ta = null;
+        this.area = null;
         const txt = ta.value.replace(/\s+$/, '');
         const base = this.base;
         this.base = null;
@@ -182,7 +204,9 @@ export class TextEditor {
         const el = this.build(txt);
         const note = this.note;
         this.note = null;
-        const unchanged = (base?.txt ?? '') === txt;
+        const unchanged =
+            (base?.txt ?? '') === txt &&
+            (!base || (base.fs === el?.fs && base.ff === el?.ff && base.ta === el?.ta));
         let saved = false;
         if (el && !unchanged) {
             this.host.history.commit([el]);
@@ -196,4 +220,14 @@ export class TextEditor {
         if (this.shared && !saved) this.host.emitLive({ kind: 'shape', el: null });
         this.shared = false;
     }
+}
+
+/** Sets or clears the font and alignment fields (defaults are left out). */
+function withText<T extends ElementInit>(el: T, ff: Element['ff'], ta: Element['ta']): T {
+    const out = { ...el };
+    if (ff) out.ff = ff;
+    else delete out.ff;
+    if (ta) out.ta = ta;
+    else delete out.ta;
+    return out;
 }

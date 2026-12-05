@@ -116,6 +116,12 @@ export function decodeElement(raw: unknown): Element | null {
         if (!isNum(r.fs)) return null;
         el.fs = r.fs;
     }
+    // Text options: unknown values (a later version's) fall back to the
+    // defaults instead of failing the element.
+    if (el.t === 'text' || el.t === 'note') {
+        if (r.ff === 'sans' || r.ff === 'mono') el.ff = r.ff;
+        if (r.ta === 'center' || r.ta === 'right') el.ta = r.ta;
+    }
     // Only boxes can be videos; a malformed value is dropped and the box
     // stays a plain box.
     if (el.t === 'rect' && storableVideoSrc(r.vid)) el.vid = r.vid;

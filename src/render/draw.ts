@@ -14,8 +14,30 @@ export const NOTE_SIZE = 200;
 export const DEFAULT_FONT =
     'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif';
 
+export const SANS_FONT = DEFAULT_FONT;
+export const MONO_FONT =
+    'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+
 export function textFont(fontSize: number, family = DEFAULT_FONT): string {
     return `${fontSize}px ${family}`;
+}
+
+/**
+ * The CSS font family for a text or note: its own choice, else the board's
+ * font (`board`, the `fontFamily` option). System fonts only: nothing to
+ * download.
+ */
+export function elementFont(ff: Element['ff'], board?: string): string | undefined {
+    return ff === 'sans' ? SANS_FONT : ff === 'mono' ? MONO_FONT : board;
+}
+
+/**
+ * Where lines are anchored in a box of `width` for an alignment: the start,
+ * the middle or the end (drawn with the matching canvas `textAlign` or SVG
+ * `text-anchor`).
+ */
+export function alignAnchor(ta: Element['ta'], width: number): number {
+    return ta === 'center' ? width / 2 : ta === 'right' ? width : 0;
 }
 
 // ---- Pen strokes -------------------------------------------------------------
@@ -193,29 +215,32 @@ export function drawElement(
             roundRect(ctx, 0, 0, el.w, el.h, r);
             ctx.fill();
             const fs = el.fs ?? 20;
-            ctx.font = textFont(fs, opts.fontFamily);
+            const family = elementFont(el.ff, opts.fontFamily);
+            ctx.font = textFont(fs, family);
             ctx.textBaseline = 'top';
+            ctx.textAlign = textAlignFor(el.ta);
             ctx.fillStyle = NOTE_TEXT;
-            const lines = wrapText(el.txt ?? '', fs, el.w - NOTE_PADDING * 2, opts.fontFamily);
+            const inner = el.w - NOTE_PADDING * 2;
+            const lines = wrapText(el.txt ?? '', fs, inner, family);
             const lineHeight = fs * LINE_HEIGHT;
             const maxLines = Math.floor((el.h - NOTE_PADDING * 2) / lineHeight);
+            const x = NOTE_PADDING + alignAnchor(el.ta, inner);
             for (let i = 0; i < lines.length && i < Math.max(1, maxLines); i++) {
-                ctx.fillText(
-                    lines[i],
-                    NOTE_PADDING,
-                    NOTE_PADDING + i * lineHeight + (fs * (LINE_HEIGHT - 1)) / 2,
-                );
+                ctx.fillText(lines[i], x, NOTE_PADDING + i * lineHeight + (fs * (LINE_HEIGHT - 1)) / 2);
             }
             break;
         }
         case 'text': {
             const fs = el.fs ?? 20;
-            ctx.font = textFont(fs, opts.fontFamily);
+            ctx.font = textFont(fs, elementFont(el.ff, opts.fontFamily));
             ctx.textBaseline = 'top';
+            // Lines align within the box, which is as wide as the longest.
+            ctx.textAlign = textAlignFor(el.ta);
+            const x = alignAnchor(el.ta, el.w);
             const lines = (el.txt ?? '').split('\n');
             for (let i = 0; i < lines.length; i++) {
                 // Centre each line in its line box, like the editing textarea.
-                ctx.fillText(lines[i], 0, i * fs * LINE_HEIGHT + (fs * (LINE_HEIGHT - 1)) / 2);
+                ctx.fillText(lines[i], x, i * fs * LINE_HEIGHT + (fs * (LINE_HEIGHT - 1)) / 2);
             }
             break;
         }
@@ -284,6 +309,11 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 // ---- Text measurement ------------------------------------------------------------
+
+/** Canvas alignment: the x given to fillText is the line's start, centre or end. */
+function textAlignFor(ta: Element['ta']): CanvasTextAlign {
+    return ta === 'center' ? 'center' : ta === 'right' ? 'right' : 'left';
+}
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
