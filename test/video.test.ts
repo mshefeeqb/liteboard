@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { exportSVG } from '../src/export';
 import { fromExcalidraw } from '../src/excalidraw';
 import { decodeElement, decodeScene, encodeScene } from '../src/model/codec';
@@ -6,6 +6,7 @@ import { hitTest } from '../src/model/geometry';
 import { decodeElementBinary, encodeElementBinary } from '../src/protocol/element';
 import type { Element } from '../src/types';
 import {
+    ImageCache,
     formatVideoSrc,
     isVideo,
     parseVideoSrc,
@@ -127,21 +128,24 @@ describe('video elements in storage and on the wire', () => {
         expect(back).toEqual(el);
     });
 
-    it('keeps `vid` only on boxes and only when playable; the box itself survives', () => {
+    it('keeps `vid` only on boxes; drops malformed values but keeps the box', () => {
         expect(decodeElement({ ...video('vimeo:1'), t: 'ellipse' })!.vid).toBeUndefined();
-        for (const vid of ['x'.repeat(600), 42, 'https://evil.example/x.mp4', 'é'.repeat(400)]) {
+        for (const vid of ['x'.repeat(600), 42, '', 'a b', 'é'.repeat(400)]) {
             const el = decodeElement({ ...video('vimeo:1'), vid });
             expect(el).not.toBeNull();
             expect(el!.vid).toBeUndefined();
         }
+        // A source a later version may add survives, so edits here keep it.
+        expect(decodeElement(video('dailymotion:x8abc'))!.vid).toBe('dailymotion:x8abc');
     });
 
     it('drops a bad binary `vid` instead of failing the element', () => {
-        for (const vid of ['youtube:bad', 'é'.repeat(400), 'file:../x']) {
+        for (const vid of ['x'.repeat(600), 'é'.repeat(400), 'a b']) {
             const back = decodeElementBinary(encodeElementBinary(video(vid)));
             expect(back.vid).toBeUndefined();
             expect(back.t).toBe('rect');
         }
+        expect(decodeElementBinary(encodeElementBinary(video('youtube:bad'))).vid).toBe('youtube:bad');
         expect(decodeElementBinary(encodeElementBinary(video('vimeo:1', { t: 'ellipse' }))).vid).toBeUndefined();
     });
 
@@ -245,5 +249,41 @@ describe('importing and exporting videos', () => {
         const svg = exportSVG([video('youtube:dQw4w9WgXcQ')]);
         expect(svg).toContain('<circle');
         expect(svg).not.toMatch(/iframe|youtube|https?:\/\/(?!www\.w3\.org)/);
+    });
+});
+
+describe('thumbnail cache', () => {
+    it('loads each URL once, shares one redraw, and never thrashes past its cap', async () => {
+        vi.useFakeTimers();
+        let created = 0;
+        class FakeImage {
+            src = '';
+            crossOrigin = '';
+            referrerPolicy = '';
+            constructor() {
+                created++;
+            }
+            decode() {
+                return Promise.resolve();
+            }
+        }
+        vi.stubGlobal('Image', FakeImage);
+        vi.stubGlobal('window', globalThis);
+        let redraws = 0;
+        const cache = new ImageCache(() => redraws++);
+        const urls = Array.from({ length: 80 }, (_, i) => `https://i.ytimg.com/vi/${i}/mqdefault.jpg`);
+        for (let frame = 0; frame < 5; frame++) {
+            urls.forEach((u) => cache.get(u));
+            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(150);
+        }
+        expect(created).toBe(64);
+        expect(redraws).toBe(1);
+        expect(cache.get(urls[0])).not.toBeNull();
+        expect(cache.get(urls[79])).toBeNull();
+        cache.destroy();
+        expect(cache.get(urls[0])).toBeNull();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
     });
 });

@@ -1,5 +1,5 @@
 import type { Element, ElementType } from '../types';
-import { MAX_VIDEO_SRC, parseVideoSrc } from '../video';
+import { storableVideoSrc } from '../video';
 import { ProtocolError, Reader, Writer } from './buffer';
 
 /**
@@ -141,10 +141,10 @@ export function readElement(r: Reader): Element {
     if (flags & FS) el.fs = r.tenth();
     if (flags & DEL) el.del = 1;
     if (flags & VID) {
-        // Read whatever length it has (the block bounds it), and keep it only
-        // when it is a playable source: a bad value never fails the element.
+        // Read whatever length it has (the block bounds it); a malformed
+        // value is dropped rather than failing the element.
         const vid = utf8.decode(r.bytes(r.uint()));
-        if (t === 'rect' && vid.length <= MAX_VIDEO_SRC && parseVideoSrc(vid)) el.vid = vid;
+        if (t === 'rect' && storableVideoSrc(vid)) el.vid = vid;
     }
     return el;
 }

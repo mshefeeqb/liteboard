@@ -1,5 +1,5 @@
 import type { Element, ElementType, Scene } from '../types';
-import { parseVideoSrc } from '../video';
+import { storableVideoSrc } from '../video';
 
 /**
  * Wire and storage format. Points become integers in tenths of a scene unit,
@@ -116,9 +116,9 @@ export function decodeElement(raw: unknown): Element | null {
         if (!isNum(r.fs)) return null;
         el.fs = r.fs;
     }
-    // Only boxes can be videos, and only with a source this version can
-    // play; anything else is dropped and the box stays a plain box.
-    if (el.t === 'rect' && parseVideoSrc(r.vid)) el.vid = r.vid as string;
+    // Only boxes can be videos; a malformed value is dropped and the box
+    // stays a plain box.
+    if (el.t === 'rect' && storableVideoSrc(r.vid)) el.vid = r.vid;
     if (r.del) el.del = 1;
     return el;
 }

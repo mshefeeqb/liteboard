@@ -551,6 +551,7 @@ export class Whiteboard {
         this.editor.commit();
         this.cancelToolAction();
         this.video.close();
+        this.thumbnails?.clear();
         this.store.reset();
         this.remote.clear();
         this.history.clear();

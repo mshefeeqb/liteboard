@@ -23,6 +23,16 @@ export type VideoSource =
 /** Longest `vid` accepted from other clients or storage. */
 export const MAX_VIDEO_SRC = 512;
 
+/**
+ * Whether a `vid` from another client or storage is kept: printable ASCII
+ * within the limit. Sources this version can't play are kept too (drawn as
+ * "Unsupported video"), so editing the box here never strips a newer
+ * client's video; everything that uses it goes through `parseVideoSrc`.
+ */
+export function storableVideoSrc(vid: unknown): vid is string {
+    return typeof vid === 'string' && vid.length <= MAX_VIDEO_SRC && /^[\x21-\x7e]+$/.test(vid);
+}
+
 /** Video box colour: dark in both themes, like a player. */
 export const VIDEO_FILL = '#1e1e1e';
 
@@ -233,7 +243,9 @@ export class ImageCache {
         if (this.destroyed) return null;
         let img = this.images.get(url);
         if (img === undefined) {
-            if (this.images.size >= 32) this.clear();
+            // Enough for any real board; past it, no thumbnail rather than
+            // evicting ones on screen (which would reload them forever).
+            if (this.images.size >= 64) return null;
             img = new Image();
             // CORS (i.ytimg.com allows it), so drawing the thumbnail never
             // taints the board canvas: board captures keep working.
@@ -265,7 +277,8 @@ export class ImageCache {
         }, 100);
     }
 
-    private clear(): void {
+    /** Forgets every thumbnail (switching boards). */
+    clear(): void {
         for (const img of this.images.values()) if (img) img.src = '';
         this.images.clear();
         this.ready.clear();
