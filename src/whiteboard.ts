@@ -2,7 +2,7 @@ import { clampZoom, fitRect, panBy, sceneToScreen, screenToScene, viewportRect, 
 import { Emitter } from './emitter';
 import { exportPNG, exportSVG, type ExportOptions } from './export';
 import { decodeScene, encodeScene } from './model/codec';
-import { elementBounds, hitTest, nanoid, round1, unionRect } from './model/geometry';
+import { elementBounds, nanoid, round1, unionRect } from './model/geometry';
 import { History } from './model/history';
 import { Store } from './model/store';
 import { inkColor } from './render/color';
@@ -890,15 +890,6 @@ export class Whiteboard {
         this.listen(this.element, 'contextmenu', (e) => e.preventDefault());
     }
 
-    private topElementAt(p: Point): Element | null {
-        const els = this.store.elements();
-        const tolerance = (this.lastPointerType === 'touch' ? 10 : 5) / this.cam.zoom;
-        for (let i = els.length - 1; i >= 0; i--) {
-            if (hitTest(els[i], p, tolerance, 'area')) return els[i];
-        }
-        return null;
-    }
-
     /**
      * The video under a press, when this tool may start playback: select and
      * hand, and any tool on a read-only board (where a press pans). Drawing
@@ -915,12 +906,7 @@ export class Whiteboard {
         if (this.opts.video?.content === false || !this.underlay) return null;
         // Cheap first: most boards have no content videos.
         const hit = contentVideoAt(this.contentVideos(), p);
-        if (!hit) return null;
-        const els = this.store.elements();
-        for (let i = els.length - 1; i >= 0; i--) {
-            if (coversVideo(els[i], p, tolerance)) return null;
-        }
-        return hit;
+        return hit && !this.topCoverAt(p) ? hit : null;
     }
 
     /** Content videos play on click, so hovering one shows a pointer. */
@@ -936,6 +922,16 @@ export class Whiteboard {
                 return this.playTarget(screen) ? 'pointer' : cursor;
             },
         };
+    }
+
+    /** The top element that hides a video at `p` (outlines only at their edge). */
+    private topCoverAt(p: Point): Element | null {
+        const els = this.store.elements();
+        const tolerance = (this.lastPointerType === 'touch' ? 10 : 5) / this.cam.zoom;
+        for (let i = els.length - 1; i >= 0; i--) {
+            if (coversVideo(els[i], p, tolerance)) return els[i];
+        }
+        return null;
     }
 
     private elementTarget(el: Element): VideoTarget | null {
@@ -1075,7 +1071,7 @@ export class Whiteboard {
         this.lastTap = isDouble ? { time: 0, x: 0, y: 0 } : { time: now, ...screen };
         if (isDouble && this.toolName === 'select') {
             // Double-clicking a video (not something drawn over it) plays it.
-            const video = this.topElementAt(p);
+            const video = this.topCoverAt(p);
             const target = video && video.vid !== undefined ? this.elementTarget(video) : null;
             if (target) {
                 this.video.open(target);

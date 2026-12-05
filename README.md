@@ -236,7 +236,10 @@ own copy.
 - **Content videos:** mark an element in your `underlay` with
   `data-lb-video="<YouTube or Vimeo link>"` (watch, embed, short or
   player links). A click or tap anywhere on it plays the video over that
-  box, unless something is drawn on top there. Render a placeholder
+  box, unless something is drawn on top there. Boxes are measured once and
+  again when the underlay's size, children or `data-lb-video` change; if
+  your content shows or hides videos some other way (a class toggle with
+  no size change), keep them in separate elements or change the key. Render a placeholder
   (for example `videoThumbnailUrl` and a play icon), not a frame: nothing
   loads until someone presses play.
 - **Video boxes:** imported Excalidraw boards turn their YouTube and
