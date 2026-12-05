@@ -1,0 +1,221 @@
+import type { Element, Point } from './types';
+
+/**
+ * Videos on the board. A video is a `rect` element with a `vid` field, so
+ * clients that predate videos still load the board and show a dark box in
+ * its place instead of failing on an unknown element type.
+ *
+ * `vid` is never a URL. It names a source the board knows how to play:
+ *
+ *   youtube:<id>[:<start seconds>]   vimeo:<id>[:<private hash>]   file:<ref>
+ *
+ * Embed URLs are built from the parsed id, so nothing a collaborator writes
+ * can point a frame at another site. `file:` refs are resolved to a URL by
+ * the host app (`VideoOptions.resolveFile`).
+ */
+
+export type VideoSource =
+    | { kind: 'youtube'; id: string; start?: number }
+    | { kind: 'vimeo'; id: string; hash?: string }
+    | { kind: 'file'; ref: string };
+
+/** Longest `vid` accepted from other clients or storage. */
+export const MAX_VIDEO_SRC = 512;
+
+/** Video box colour: dark in both themes, like a player. */
+export const VIDEO_FILL = '#1e1e1e';
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+const VIMEO_ID = /^[0-9]{1,12}$/;
+const VIMEO_HASH = /^[0-9a-f]{6,32}$/;
+/** Host-defined file references: plain path characters only. */
+const FILE_REF = /^[A-Za-z0-9._/-]{1,400}$/;
+const MAX_START = 24 * 3600;
+
+export function parseVideoSrc(vid: unknown): VideoSource | null {
+    if (typeof vid !== 'string' || vid.length > MAX_VIDEO_SRC) return null;
+    const colon = vid.indexOf(':');
+    if (colon < 0) return null;
+    const kind = vid.slice(0, colon);
+    const rest = vid.slice(colon + 1);
+    if (kind === 'file') {
+        return FILE_REF.test(rest) && !rest.split('/').includes('..') ? { kind, ref: rest } : null;
+    }
+    const [id, extra, more] = rest.split(':');
+    if (more !== undefined) return null;
+    if (kind === 'youtube') {
+        if (!YOUTUBE_ID.test(id)) return null;
+        if (extra === undefined) return { kind, id };
+        if (!/^[0-9]{1,6}$/.test(extra) || Number(extra) > MAX_START) return null;
+        return Number(extra) > 0 ? { kind, id, start: Number(extra) } : { kind, id };
+    }
+    if (kind === 'vimeo') {
+        if (!VIMEO_ID.test(id)) return null;
+        if (extra === undefined) return { kind, id };
+        return VIMEO_HASH.test(extra) ? { kind, id, hash: extra } : null;
+    }
+    return null;
+}
+
+export function formatVideoSrc(s: VideoSource): string {
+    switch (s.kind) {
+        case 'youtube':
+            return s.start ? `youtube:${s.id}:${s.start}` : `youtube:${s.id}`;
+        case 'vimeo':
+            return s.hash ? `vimeo:${s.id}:${s.hash}` : `vimeo:${s.id}`;
+        case 'file':
+            return `file:${s.ref}`;
+    }
+}
+
+/** "90", "90s", "1m30s", "1h2m3s" → seconds. */
+function parseStart(t: string | null): number | undefined {
+    if (!t) return undefined;
+    let secs: number;
+    if (/^[0-9]+$/.test(t)) secs = Number(t);
+    else {
+        const m = /^(?:([0-9]+)h)?(?:([0-9]+)m)?(?:([0-9]+)s)?$/.exec(t);
+        if (!m || t === '') return undefined;
+        secs = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+    }
+    return secs > 0 && secs <= MAX_START ? secs : undefined;
+}
+
+/**
+ * A YouTube or Vimeo link as a `vid` value, or null for anything else.
+ * Accepts watch, short, embed, shorts and live links, with or without the
+ * scheme.
+ */
+export function parseVideoUrl(text: string): string | null {
+    const raw = text.trim();
+    if (!raw || raw.length > 2048 || /\s/.test(raw)) return null;
+    let url: URL;
+    try {
+        url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
+    } catch {
+        return null;
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.username || url.password || url.port) return null;
+    const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    const parts = url.pathname.split('/').filter(Boolean);
+    const q = url.searchParams;
+
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'youtu.be') {
+        let id: string | null = null;
+        if (host === 'youtu.be') id = parts[0] ?? null;
+        else if (parts[0] === 'watch') id = q.get('v');
+        else if (['embed', 'shorts', 'live', 'v'].includes(parts[0])) id = parts[1] ?? null;
+        if (!id || !YOUTUBE_ID.test(id)) return null;
+        const start = parseStart(q.get('t') ?? q.get('start'));
+        return formatVideoSrc({ kind: 'youtube', id, start });
+    }
+    if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+        let id: string | undefined;
+        let hash: string | undefined;
+        if (host === 'player.vimeo.com') {
+            if (parts[0] !== 'video') return null;
+            id = parts[1];
+        } else {
+            // vimeo.com/123, vimeo.com/123/abcdef (unlisted),
+            // vimeo.com/channels/x/123, vimeo.com/groups/x/videos/123
+            const i = parts.findIndex((p) => VIMEO_ID.test(p));
+            if (i < 0) return null;
+            id = parts[i];
+            if (parts[i + 1] && VIMEO_HASH.test(parts[i + 1])) hash = parts[i + 1];
+        }
+        if (!id || !VIMEO_ID.test(id)) return null;
+        const h = q.get('h');
+        if (!hash && h && VIMEO_HASH.test(h)) hash = h;
+        return formatVideoSrc({ kind: 'vimeo', id, hash });
+    }
+    return null;
+}
+
+/** The player URL for a YouTube or Vimeo video; null for files. */
+export function videoEmbedUrl(s: VideoSource): string | null {
+    if (s.kind === 'youtube') {
+        const start = s.start ? `&start=${s.start}` : '';
+        return `https://www.youtube-nocookie.com/embed/${s.id}?autoplay=1&playsinline=1&rel=0${start}`;
+    }
+    if (s.kind === 'vimeo') {
+        const hash = s.hash ? `&h=${s.hash}` : '';
+        return `https://player.vimeo.com/video/${s.id}?autoplay=1&dnt=1${hash}`;
+    }
+    return null;
+}
+
+/** A small (320×180, ~10 KB) still for a YouTube video. */
+export function videoThumbnailUrl(s: VideoSource): string | null {
+    return s.kind === 'youtube' ? `https://i.ytimg.com/vi/${s.id}/mqdefault.jpg` : null;
+}
+
+export function videoLabel(s: VideoSource): string {
+    return s.kind === 'youtube' ? 'YouTube' : s.kind === 'vimeo' ? 'Vimeo' : 'Video';
+}
+
+export function isVideo(el: Element): boolean {
+    return el.t === 'rect' && el.vid !== undefined;
+}
+
+/** The drawn play button: centre and radius in scene units. */
+export function playButton(el: Element): { x: number; y: number; r: number } {
+    const r = Math.min(64, Math.max(8, Math.min(el.w, el.h) * 0.14));
+    return { x: el.x + el.w / 2, y: el.y + el.h / 2, r };
+}
+
+/**
+ * The top video whose play button is at `p`. The target is at least 22
+ * screen pixels across in radius, so it stays tappable when zoomed out.
+ */
+export function videoAtPlayButton(
+    elements: readonly Element[],
+    p: Point,
+    zoom: number,
+): Element | null {
+    for (let i = elements.length - 1; i >= 0; i--) {
+        const el = elements[i];
+        if (!isVideo(el)) continue;
+        const b = playButton(el);
+        const r = Math.min(Math.max(b.r, 22 / zoom), Math.max(el.w, el.h) / 2);
+        if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 <= r * r) return el;
+    }
+    return null;
+}
+
+/** The top video under `p`. */
+export function videoAt(elements: readonly Element[], p: Point): Element | null {
+    for (let i = elements.length - 1; i >= 0; i--) {
+        const el = elements[i];
+        if (isVideo(el) && p.x >= el.x && p.x <= el.x + el.w && p.y >= el.y && p.y <= el.y + el.h) {
+            return el;
+        }
+    }
+    return null;
+}
+
+/**
+ * Loads thumbnails on demand: the renderer asks only for videos on screen,
+ * and gets null until the image has arrived (then the board redraws).
+ */
+export class ImageCache {
+    private images = new Map<string, HTMLImageElement | null>();
+
+    constructor(private onLoad: () => void) {}
+
+    get = (url: string): HTMLImageElement | null => {
+        let img = this.images.get(url);
+        if (img === undefined) {
+            if (this.images.size > 200) this.images.clear();
+            img = new Image();
+            img.decoding = 'async';
+            img.referrerPolicy = 'no-referrer';
+            const el = img;
+            el.onload = () => this.onLoad();
+            el.onerror = () => this.images.set(url, null);
+            el.src = url;
+            this.images.set(url, el);
+        }
+        return img && img.complete && img.naturalWidth > 0 ? img : null;
+    };
+}

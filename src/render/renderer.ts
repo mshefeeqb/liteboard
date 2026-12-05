@@ -12,6 +12,8 @@ export interface RendererOptions {
     remoteHidden?: ReadonlySet<string>;
     /** Upper limit for canvas pixels per CSS pixel. */
     maxPixelRatio?: number;
+    /** Loaded images by URL (video thumbnails), null until they arrive. */
+    image?: (url: string) => CanvasImageSource | null;
 }
 
 /** A static redraw slower than this (ms) makes panning use the old bitmap. */
@@ -165,7 +167,7 @@ export class Renderer {
         }
         this.applyCamera(ctx);
         const view = viewportRect(this.camera, this.width, this.height);
-        const opts = { theme: this.theme, fontFamily: this.opts.fontFamily };
+        const opts = { theme: this.theme, fontFamily: this.opts.fontFamily, image: this.opts.image };
         for (const el of this.opts.getElements()) {
             if (this.hidden.has(el.id) || this.opts.remoteHidden?.has(el.id)) continue;
             if (!intersects(elementBounds(el), view)) continue;

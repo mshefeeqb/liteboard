@@ -1,6 +1,7 @@
 import { encodeScene } from '../model/codec';
 import { relativePoints, round1 } from '../model/geometry';
 import type { Element, Scene } from '../types';
+import { parseVideoUrl, VIDEO_FILL } from '../video';
 
 /** The parts of an Excalidraw element the import reads. */
 interface ExcalidrawElement {
@@ -20,6 +21,8 @@ interface ExcalidrawElement {
     text?: string;
     originalText?: string;
     fontSize?: number;
+    /** embeddable, iframe: the embedded page. */
+    link?: string | null;
 }
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -95,8 +98,26 @@ function convert(el: ExcalidrawElement, z: number): Element | null {
                 sw: 1,
             };
         }
+        case 'embeddable':
+        case 'iframe': {
+            // A pasted YouTube or Vimeo link; other embeds are dropped.
+            const vid = typeof el.link === 'string' ? parseVideoUrl(el.link) : null;
+            if (!vid || !finite(el.width) || !finite(el.height)) return null;
+            return {
+                ...base,
+                t: 'rect',
+                x: round1(el.x),
+                y: round1(el.y),
+                w: round1(Math.abs(el.width)),
+                h: round1(Math.abs(el.height)),
+                c: VIDEO_FILL,
+                fill: VIDEO_FILL,
+                sw: 1,
+                vid,
+            };
+        }
         default:
-            // Images, frames, embeds and other types have no equivalent.
+            // Images, frames, other embeds and other types have no equivalent.
             return null;
     }
 }

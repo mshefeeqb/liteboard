@@ -89,6 +89,7 @@ component is marked `'use client'` for the Next.js app router.
 | `fontFamily` | system UI | Font for text. |
 | `maxPixelRatio` | `2` (`1.5` on ≤ 2 GB devices) | Caps canvas sharpness. `1.5` saves about 44% canvas memory on Retina screens. |
 | `keyboard` | `true` | Shortcuts while the board has focus. |
+| `video` | `{ paste: true, thumbnails: true }` | Videos on the board; see [Videos](#videos). |
 
 ## Choosing features
 
@@ -189,7 +190,8 @@ wb.setTheme('dark'); wb.setReadOnly(true); wb.setFont(fontFamily);
 wb.setTools(['pen', 'eraser']); wb.setGestures({ pinchZoom: false });
 await wb.exportPNG({ background: '#fff', drawUnderlay: (ctx, region) => {...} });
 wb.exportSVG();
-wb.on('change' | 'camera' | 'tool' | 'style' | 'selection' | 'history' | 'load' | 'theme' | 'readOnly', fn);
+wb.addVideo('https://youtu.be/…'); wb.openVideo(id); wb.closeVideo(); wb.playingVideo;
+wb.on('change' | 'camera' | 'tool' | 'style' | 'selection' | 'history' | 'load' | 'theme' | 'readOnly' | 'video', fn);
 wb.destroy();
 ```
 
@@ -225,6 +227,40 @@ sync.close();
 
 Run a relay locally with `npm run relay` (see [server/README.md](server/README.md)).
 
+### Videos
+
+Paste a YouTube or Vimeo link onto the board (or call `wb.addVideo(link)`)
+and a video box appears for everyone. It moves, resizes, undoes and syncs
+like any shape. Playback is not shared: each viewer presses play and
+watches their own copy.
+
+- **Playing:** click or tap the play button with the select or hand tool
+  (any tool on a read-only board), or double-click the video with the
+  select tool. Drawing tools draw over the video. Escape or the × above
+  the player closes it.
+- **Cheap until played:** the board draws a placeholder (a YouTube
+  thumbnail when `thumbnails` is on, fetched only while the video is on
+  screen). One player at a time is mounted, on press; it follows pans
+  and zooms with a CSS transform and is removed when closed, deleted,
+  scrolled a screen away, or when the board switches or is destroyed.
+- **Safe by construction:** a video stores `youtube:<id>`, `vimeo:<id>` or
+  `file:<ref>`, never a URL. Player URLs are built from the parsed id on
+  `www.youtube-nocookie.com` and `player.vimeo.com`, in a sandboxed frame
+  (`VIDEO_SANDBOX`). Allow those in your CSP `frame-src`, and
+  `i.ytimg.com` in `img-src` for thumbnails.
+- **Uploaded files:** store the file yourself, add it with
+  `wb.addVideo('file:' + ref)`, and turn refs into URLs with
+  `video.resolveFile(ref)` (http, https or blob). The player is a
+  `<video controls preload="metadata">`.
+- **Older clients:** a video is a `rect` with a `vid` field, so boards
+  with videos still open on earlier versions, which show a dark box.
+
+```ts
+createWhiteboard(el, {
+    video: { resolveFile: (ref) => `https://cdn.example.com/videos/${ref}` },
+});
+```
+
 ### Importing Excalidraw boards
 
 ```ts
@@ -232,8 +268,9 @@ import { fromExcalidraw } from 'liteboard/excalidraw';
 wb.load(boardId, fromExcalidraw(excalidrawJson));
 ```
 
-This converts pen strokes, lines, arrows, rectangles, ellipses, diamonds and
-text. Rotation and images are not carried over.
+This converts pen strokes, lines, arrows, rectangles, ellipses, diamonds,
+text and embedded YouTube or Vimeo videos. Rotation and images are not
+carried over.
 
 ## Input
 

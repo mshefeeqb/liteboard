@@ -1,4 +1,5 @@
 import type { Element, ElementType, Scene } from '../types';
+import { MAX_VIDEO_SRC } from '../video';
 
 /**
  * Wire and storage format. Points become integers in tenths of a scene unit,
@@ -114,6 +115,11 @@ export function decodeElement(raw: unknown): Element | null {
     if (r.fs !== undefined) {
         if (!isNum(r.fs)) return null;
         el.fs = r.fs;
+    }
+    if (r.vid !== undefined) {
+        // Only boxes can be videos; elsewhere the field is ignored.
+        if (!isStr(r.vid, MAX_VIDEO_SRC)) return null;
+        if (el.t === 'rect') el.vid = r.vid;
     }
     if (r.del) el.del = 1;
     return el;

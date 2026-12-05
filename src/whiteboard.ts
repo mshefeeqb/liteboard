@@ -2,7 +2,7 @@ import { clampZoom, fitRect, panBy, screenToScene, viewportRect, zoomAt } from '
 import { Emitter } from './emitter';
 import { exportPNG, exportSVG, type ExportOptions } from './export';
 import { decodeScene, encodeScene } from './model/codec';
-import { elementBounds, nanoid, round1, unionRect } from './model/geometry';
+import { elementBounds, hitTest, nanoid, round1, unionRect } from './model/geometry';
 import { History } from './model/history';
 import { Store } from './model/store';
 import { inkColor } from './render/color';
@@ -17,6 +17,8 @@ import { laserTool } from './tools/laser';
 import { penTool } from './tools/pen';
 import { selectTool } from './tools/select';
 import { shapeTool } from './tools/shape';
+import { ImageCache, parseVideoSrc, parseVideoUrl, VIDEO_FILL, videoAtPlayButton } from './video';
+import { VideoPlayer, type VideoOptions } from './video-player';
 import type { Tool, ToolContext, ToolPointer } from './tools/types';
 import type {
     Camera,
@@ -101,6 +103,8 @@ export interface WhiteboardOptions {
     keyboard?: boolean;
     /** Stable id for this client; generated when omitted. */
     clientId?: string;
+    /** YouTube, Vimeo and uploaded videos on the board. */
+    video?: VideoOptions;
 }
 
 export interface WhiteboardEvents {
@@ -118,6 +122,8 @@ export interface WhiteboardEvents {
     font: string | undefined;
     /** Unsaved activity (strokes being drawn, laser, pointer) to forward. */
     live: LiveEvent;
+    /** The video playing on this screen (its element id), or null. */
+    video: string | null;
 }
 
 const DEFAULT_STYLE: Style = {
@@ -127,6 +133,10 @@ const DEFAULT_STYLE: Style = {
     noteColor: '#ffec99',
 };
 const DOUBLE_TAP_MS = 350;
+/** A press that moves less than this (screen px) is a tap. */
+const TAP_SLOP = 8;
+/** New videos: 16:9, at most this wide on screen. */
+const VIDEO_WIDTH = 480;
 
 interface Gesture {
     startDist: number;
@@ -144,6 +154,9 @@ export class Whiteboard {
 
     private renderer: Renderer;
     private editor: TextEditor;
+    private video: VideoPlayer;
+    /** A press on a video's play button; it plays if released as a tap. */
+    private videoTap: { id: string; pointerId: number; x: number; y: number } | null = null;
     /** The element the text editor covers; tools must not show it again. */
     private editingId: string | null = null;
     private events = new Emitter<WhiteboardEvents>();
@@ -222,6 +235,10 @@ export class Whiteboard {
             fontFamily: opts.fontFamily,
             remoteHidden: this.remote.replacing,
             maxPixelRatio: opts.maxPixelRatio,
+            image:
+                opts.video?.thumbnails === false
+                    ? undefined
+                    : new ImageCache(() => this.renderer.invalidate(true)).get,
         });
         this.renderer.theme = this.themeName;
         this.renderer.background = opts.background;
@@ -243,6 +260,15 @@ export class Whiteboard {
                 if (id) this.renderer.hidden.add(id);
                 this.renderer.invalidate(true);
             },
+        });
+
+        this.video = new VideoPlayer({
+            root,
+            camera: () => this.cam,
+            size: () => ({ width: this.renderer.width, height: this.renderer.height }),
+            get: (id) => this.store.get(id),
+            resolveFile: opts.video?.resolveFile,
+            changed: (id) => this.events.emit('video', id),
         });
 
         const ctx = this.toolContext();
@@ -275,6 +301,8 @@ export class Whiteboard {
         this.store.on((e) => {
             if (e.origin !== 'local') this.pruneSelection();
             if (e.origin === 'remote') this.remote.committed(e.elements.map((el) => el.id));
+            // Follows a moved video, and closes the player if it was deleted.
+            this.video.sync();
             this.renderer.invalidate(true);
             this.events.emit('change', e);
         });
@@ -392,7 +420,8 @@ export class Whiteboard {
             const updates: Element[] = [];
             for (const id of this.selected) {
                 const el = this.store.get(id);
-                if (!el || el.del) continue;
+                // Videos keep their look.
+                if (!el || el.del || el.vid !== undefined) continue;
                 const next = { ...el };
                 if (el.t === 'note') {
                     if (patch.noteColor === undefined) continue;
@@ -520,6 +549,7 @@ export class Whiteboard {
     load(boardId: string | undefined, scene?: Scene | null): void {
         this.editor.commit();
         this.cancelToolAction();
+        this.video.close();
         this.store.reset();
         this.remote.clear();
         this.history.clear();
@@ -586,9 +616,74 @@ export class Whiteboard {
         return this.events.on(event, handler);
     }
 
+    /**
+     * Adds a video box at the centre of the view (or `at`, in scene units)
+     * as one undoable step. `source` is a YouTube or Vimeo link, or a `vid`
+     * value such as `file:<ref>` for an uploaded file. Returns null when the
+     * source isn't a supported video or the board is read-only.
+     */
+    addVideo(source: string, opts: { at?: Point } = {}): Element | null {
+        if (this.readOnlyFlag) return null;
+        const vid = parseVideoSrc(source) ? source : parseVideoUrl(source);
+        if (!vid) return null;
+        this.editor.commit();
+        const zoom = this.cam.zoom;
+        const screenW = Math.min(VIDEO_WIDTH, Math.max(160, this.renderer.width * 0.6));
+        const w = round1(screenW / zoom);
+        const h = round1((w * 9) / 16);
+        const at = opts.at ?? {
+            x: this.cam.x + this.renderer.width / 2 / zoom,
+            y: this.cam.y + this.renderer.height / 2 / zoom,
+        };
+        let x = round1(at.x - w / 2);
+        let y = round1(at.y - h / 2);
+        // A second video pasted in the same view lands beside the first.
+        const taken = (px: number, py: number) =>
+            this.store.elements().some((e) => e.vid !== undefined && Math.abs(e.x - px) < 1 && Math.abs(e.y - py) < 1);
+        for (let i = 0; i < 20 && !opts.at && taken(x, y); i++) {
+            x = round1(x + 24 / zoom);
+            y = round1(y + 24 / zoom);
+        }
+        const [el] = this.history.commit([
+            {
+                id: nanoid(),
+                t: 'rect',
+                x,
+                y,
+                w,
+                h,
+                // Clients without video support draw a dark box.
+                c: VIDEO_FILL,
+                fill: VIDEO_FILL,
+                sw: 1,
+                vid,
+            },
+        ]);
+        if (this.toolName === 'select') this.setSelection([el.id]);
+        return el;
+    }
+
+    /** Plays a video on this screen only (each viewer plays their own copy). */
+    openVideo(id: string): void {
+        const el = this.store.get(id);
+        if (!el || el.del || el.vid === undefined) return;
+        if (this.video.openId === id) return;
+        this.video.open(el);
+    }
+
+    closeVideo(): void {
+        this.video.close();
+    }
+
+    /** The video playing on this screen, or null. */
+    get playingVideo(): string | null {
+        return this.video.openId;
+    }
+
     /** Saves open text, then removes the board and every listener. */
     destroy(): void {
         clearTimeout(this.underlayTimer);
+        this.video.destroy();
         this.editor.commit();
         this.resizeObserver.disconnect();
         this.cleanups.forEach((fn) => fn());
@@ -701,6 +796,7 @@ export class Whiteboard {
     private measure(): void {
         const r = this.element.getBoundingClientRect();
         this.renderer.resize(r.width, r.height);
+        this.video.sync();
     }
 
     private applyCamera(): void {
@@ -723,6 +819,7 @@ export class Whiteboard {
             }, 150);
         }
         this.editor.layout();
+        this.video.sync();
     }
 
     private updateCursor(): void {
@@ -814,6 +911,38 @@ export class Whiteboard {
             e.preventDefault(),
         );
         this.listen(this.element, 'contextmenu', (e) => e.preventDefault());
+        this.listen(this.element, 'paste', this.onPaste);
+    }
+
+    /** A pasted YouTube or Vimeo link becomes a video box. */
+    private onPaste = (e: ClipboardEvent) => {
+        if (this.opts.video?.paste === false || this.readOnlyFlag || this.editor.isOpen) return;
+        if (e.target !== this.element) return;
+        const text = e.clipboardData?.getData('text/plain') ?? '';
+        if (!parseVideoUrl(text)) return;
+        e.preventDefault();
+        this.addVideo(text);
+    };
+
+    private topElementAt(p: Point): Element | null {
+        const els = this.store.elements();
+        const tolerance = (this.lastPointerType === 'touch' ? 10 : 5) / this.cam.zoom;
+        for (let i = els.length - 1; i >= 0; i--) {
+            if (hitTest(els[i], p, tolerance, 'area')) return els[i];
+        }
+        return null;
+    }
+
+    /**
+     * The video whose play button is under a press, when this tool may start
+     * playback: select and hand, and any tool on a read-only board (where a
+     * press pans). Drawing tools draw over videos instead.
+     */
+    private playTarget(screen: Point): Element | null {
+        if (this.spaceDown) return null;
+        if (!this.readOnlyFlag && this.toolName !== 'select' && this.toolName !== 'hand') return null;
+        const p = screenToScene(this.cam, screen);
+        return videoAtPlayButton(this.store.elements(), p, this.cam.zoom);
     }
 
     private onPointerDown = (e: PointerEvent) => {
@@ -838,12 +967,21 @@ export class Whiteboard {
         if (isTouch && this.pointers.size === 2) {
             const { pinchZoom, twoFingerPan } = this.gestures;
             if (!pinchZoom && !twoFingerPan) return;
+            this.videoTap = null;
             this.cancelToolAction();
             this.panPointer = null;
             this.startGesture();
             return;
         }
         if (this.gesture || this.pointers.size > 2) return;
+
+        // Pressing play still selects or pans as usual; releasing it without
+        // moving starts the video.
+        this.videoTap = null;
+        if ((e.button === 0 || e.button === -1) && this.pointers.size === 1) {
+            const hit = this.playTarget(screen);
+            if (hit) this.videoTap = { id: hit.id, pointerId: e.pointerId, ...screen };
+        }
 
         const wantsPan =
             e.button === 1 ||
@@ -866,6 +1004,14 @@ export class Whiteboard {
             Math.abs(screen.x - this.lastTap.x) < 12 &&
             Math.abs(screen.y - this.lastTap.y) < 12;
         this.lastTap = isDouble ? { time: 0, x: 0, y: 0 } : { time: now, ...screen };
+        if (isDouble && this.toolName === 'select') {
+            // Double-clicking a video (not something drawn over it) plays it.
+            const video = this.topElementAt(p);
+            if (video && video.vid !== undefined) {
+                this.openVideo(video.id);
+                return;
+            }
+        }
         if (isDouble && this.tool.doubleClick && !this.readOnlyFlag) {
             this.tool.doubleClick(p);
             return;
@@ -910,6 +1056,14 @@ export class Whiteboard {
 
     private onPointerUp = (e: PointerEvent) => {
         this.pointers.delete(e.pointerId);
+        const tap = this.videoTap;
+        if (tap && tap.pointerId === e.pointerId) {
+            this.videoTap = null;
+            const p = this.screenPoint(e);
+            if (e.type === 'pointerup' && !this.gesture && Math.hypot(p.x - tap.x, p.y - tap.y) < TAP_SLOP) {
+                this.openVideo(tap.id);
+            }
+        }
         if (this.gesture) {
             if (this.pointers.size < 2) this.gesture = null;
             return;
@@ -996,6 +1150,7 @@ export class Whiteboard {
             return;
         }
         if (e.key === 'Escape') {
+            this.video.close();
             this.cancelToolAction();
             this.setSelection([]);
             return;

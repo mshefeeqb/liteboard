@@ -9,6 +9,16 @@ export { RemoteLayer } from './live';
 export { fonts, fontStack, loadFont } from './fonts';
 export type { FontSource } from './fonts';
 export { presets } from './presets';
+export {
+    formatVideoSrc,
+    parseVideoSrc,
+    parseVideoUrl,
+    videoEmbedUrl,
+    MAX_VIDEO_SRC,
+} from './video';
+export type { VideoSource } from './video';
+export { VIDEO_SANDBOX } from './video-player';
+export type { VideoOptions } from './video-player';
 export type { PeerInfo } from './live';
 export type {
     Camera,

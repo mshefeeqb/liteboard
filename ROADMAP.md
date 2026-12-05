@@ -48,6 +48,8 @@ low-end devices. This page tracks what is done and what is next.
   (`style`, `undo`, `zoom`, `clear`) and `toolbar.update`, all live.
 - Optional fonts (`loadFont`, `fonts.excalifont`, Kalam, Patrick Hand,
   Caveat) and cursors that show the pen's colour and size.
+- Videos: YouTube and Vimeo links and uploaded files as board elements,
+  played locally on demand with one player at a time.
 
 ## Next
 
@@ -66,6 +68,6 @@ low-end devices. This page tracks what is done and what is next.
 
 ## Not planned
 
-The hand-drawn "rough" style, a shape library, embeds, frames, diagram
+The hand-drawn "rough" style, a shape library, embeds other than videos, frames, diagram
 importers and character-level collaborative text editing. Each would add
 weight that most embedders don't need.
