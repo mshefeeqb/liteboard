@@ -1,29 +1,34 @@
 import { viewportRect } from './camera';
 import { intersects } from './model/geometry';
-import type { Camera, Element } from './types';
-import { parseVideoSrc, videoEmbedUrl } from './video';
+import type { Camera, Rect } from './types';
+import { videoEmbedUrl, type VideoSource } from './video';
 
 export interface VideoOptions {
-    /** Pasting a YouTube or Vimeo link onto the board adds the video. Default true. */
-    paste?: boolean;
-    /** Draws YouTube thumbnails (images from i.ytimg.com). Default true. */
+    /** Draws YouTube thumbnails on video boxes (images from i.ytimg.com). Default true. */
     thumbnails?: boolean;
     /**
-     * Playable URL for an uploaded video's `file:` reference (http, https or
-     * blob only), or null when it can't be played. Without it, uploaded
-     * videos show but do not play.
+     * Plays videos in the underlay: any element there with a
+     * `data-lb-video="<YouTube or Vimeo link>"` attribute becomes a play
+     * target over its own box. Default true.
      */
-    resolveFile?: (ref: string) => string | null | Promise<string | null>;
+    content?: boolean;
+}
+
+/** What the player sits over: a video box, or a video in the underlay. */
+export interface VideoTarget {
+    /** The element id, or `content:<n>` for the underlay's n-th video. */
+    key: string;
+    src: VideoSource;
+    /** Its box in scene units now, or null once it is gone. */
+    rect(): Rect | null;
 }
 
 interface PlayerHost {
     root: HTMLElement;
     camera(): Camera;
     size(): { width: number; height: number };
-    get(id: string): Element | undefined;
-    resolveFile?: VideoOptions['resolveFile'];
-    /** The open video changed (its id, or null when closed). */
-    changed(id: string | null): void;
+    /** The open video changed (its key, or null when closed). */
+    changed(key: string | null): void;
 }
 
 /**
@@ -44,22 +49,18 @@ const ALLOW = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
 export class VideoPlayer {
     private wrap: HTMLDivElement | null = null;
     private closeBtn: HTMLButtonElement | null = null;
-    private id: string | null = null;
+    private target: VideoTarget | null = null;
     private shown = { x: NaN, y: NaN, w: NaN, h: NaN, zoom: NaN, bx: NaN, by: NaN };
-    /** Bumped on every open and close, so a late file URL is dropped. */
-    private token = 0;
 
     constructor(private host: PlayerHost) {}
 
     get openId(): string | null {
-        return this.id;
+        return this.target?.key ?? null;
     }
 
-    open(el: Element): void {
-        const src = parseVideoSrc(el.vid);
-        if (!src) return;
+    open(target: VideoTarget): void {
+        const { src } = target;
         this.close();
-        const token = ++this.token;
         const wrap = document.createElement('div');
         wrap.className = 'lb-video';
         wrap.style.cssText =
@@ -87,82 +88,46 @@ export class VideoPlayer {
         });
         close.addEventListener('click', () => this.close());
 
-        const embed = videoEmbedUrl(src);
-        if (embed) {
-            const frame = document.createElement('iframe');
-            frame.src = embed;
-            frame.title = src.kind === 'youtube' ? 'YouTube video' : 'Vimeo video';
-            frame.setAttribute('sandbox', VIDEO_SANDBOX);
-            frame.setAttribute('allow', ALLOW);
-            frame.setAttribute('allowfullscreen', '');
-            // YouTube refuses to play without the embedding site's origin.
-            frame.referrerPolicy = 'strict-origin-when-cross-origin';
-            frame.style.cssText = 'display:block;width:100%;height:100%;border:0;';
-            wrap.appendChild(frame);
-        } else if (src.kind === 'file') {
-            const resolve = this.host.resolveFile;
-            void Promise.resolve(resolve ? resolve(src.ref) : null)
-                .catch(() => null)
-                .then((url) => {
-                    if (token !== this.token || !this.wrap) return;
-                    if (!url || !/^(https?|blob):/i.test(url)) {
-                        const msg = document.createElement('div');
-                        msg.textContent = 'This video can’t be played.';
-                        msg.style.cssText =
-                            'display:flex;align-items:center;justify-content:center;width:100%;height:100%;' +
-                            'color:#fff;font:14px system-ui,sans-serif;';
-                        this.wrap.appendChild(msg);
-                        return;
-                    }
-                    const video = document.createElement('video');
-                    video.controls = true;
-                    video.playsInline = true;
-                    // Nothing was fetched before the click; now fetch only what playing needs.
-                    video.preload = 'metadata';
-                    video.src = url;
-                    video.style.cssText =
-                        'display:block;width:100%;height:100%;object-fit:contain;background:#000;';
-                    this.wrap.appendChild(video);
-                    void video.play()?.catch(() => {});
-                });
-        }
+        const frame = document.createElement('iframe');
+        frame.src = videoEmbedUrl(src);
+        frame.title = src.kind === 'youtube' ? 'YouTube video' : 'Vimeo video';
+        frame.setAttribute('sandbox', VIDEO_SANDBOX);
+        frame.setAttribute('allow', ALLOW);
+        frame.setAttribute('allowfullscreen', '');
+        // YouTube refuses to play without the embedding site's origin.
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.style.cssText = 'display:block;width:100%;height:100%;border:0;';
+        wrap.appendChild(frame);
 
         this.wrap = wrap;
         this.closeBtn = close;
-        this.id = el.id;
+        this.target = target;
         this.shown = { x: NaN, y: NaN, w: NaN, h: NaN, zoom: NaN, bx: NaN, by: NaN };
         this.host.root.append(wrap, close);
         this.sync();
-        this.host.changed(el.id);
+        if (this.target === target) this.host.changed(target.key);
     }
 
     close(): void {
         if (!this.wrap) return;
-        this.token++;
-        // Stop playback and drop the media buffer, so neither audio nor the
-        // download lingers until garbage collection.
-        const video = this.wrap.querySelector('video');
-        if (video) {
-            video.pause();
-            video.removeAttribute('src');
-            video.load();
-        }
+        // Removing the frame stops playback and its downloads.
         this.wrap.remove();
         this.closeBtn?.remove();
         this.wrap = null;
         this.closeBtn = null;
-        this.id = null;
+        this.target = null;
         this.host.changed(null);
     }
 
     /**
-     * Follows the element and the camera. Closes the player when the video
-     * is deleted or has scrolled more than a screen away.
+     * Follows its video and the camera. Closes the player when the video is
+     * gone (deleted, or no longer in the content) or has scrolled more than a
+     * screen away.
      */
     sync(): void {
-        if (!this.id || !this.wrap) return;
-        const el = this.host.get(this.id);
-        if (!el || el.del || el.vid === undefined) {
+        if (!this.target || !this.wrap) return;
+        const el = this.target.rect();
+        if (!el) {
             this.close();
             return;
         }

@@ -100,7 +100,7 @@ function convert(el: ExcalidrawElement, z: number): Element | null {
         }
         case 'embeddable':
         case 'iframe': {
-            // A pasted YouTube or Vimeo link; other embeds are dropped.
+            // An embedded YouTube or Vimeo link; other embeds are dropped.
             const vid = typeof el.link === 'string' ? parseVideoUrl(el.link) : null;
             if (!vid || !finite(el.width) || !finite(el.height)) return null;
             return {

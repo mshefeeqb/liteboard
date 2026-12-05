@@ -14,6 +14,7 @@ import {
     playableVideoAt,
     videoAt,
     videoAtPlayButton,
+    contentVideoAt,
     videoEmbedUrl,
     videoThumbnailUrl,
 } from '../src/video';
@@ -81,7 +82,6 @@ describe('video sources', () => {
             'youtube:dQw4w9WgXcQ:90',
             'vimeo:76979871',
             'vimeo:76979871:a1b2c3d4e5',
-            'file:session-1_video_123_clip.mp4',
         ]) {
             const src = parseVideoSrc(vid);
             expect(src).not.toBeNull();
@@ -96,10 +96,8 @@ describe('video sources', () => {
         'youtube:dQw4w9WgXcQ:abc',
         'vimeo:abc',
         'vimeo:1:NOTHEX',
-        'file:',
-        'file:../../etc/passwd',
-        'file:https://evil.example/x.mp4',
-        'file:a b.mp4',
+        // Uploaded files are not a source: only content videos play.
+        'file:session-1_video_123_clip.mp4',
         'iframe:anything',
         'x'.repeat(600),
     ])('rejects %s', (vid) => {
@@ -113,7 +111,6 @@ describe('video sources', () => {
         expect(videoEmbedUrl(parseVideoSrc('vimeo:76979871:a1b2c3d4e5')!)).toBe(
             'https://player.vimeo.com/video/76979871?autoplay=1&dnt=1&h=a1b2c3d4e5',
         );
-        expect(videoEmbedUrl(parseVideoSrc('file:clip.mp4')!)).toBeNull();
         expect(videoThumbnailUrl(parseVideoSrc('youtube:dQw4w9WgXcQ')!)).toBe(
             'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg',
         );
@@ -150,7 +147,7 @@ describe('video elements in storage and on the wire', () => {
     });
 
     it('round-trips through the binary format', () => {
-        const el = video('file:session_video_1_clip.mp4');
+        const el = video('youtube:dQw4w9WgXcQ:42');
         expect(decodeElementBinary(encodeElementBinary(el))).toEqual(el);
         const plain = video('vimeo:1');
         delete plain.vid;
@@ -285,5 +282,30 @@ describe('thumbnail cache', () => {
         expect(cache.get(urls[0])).toBeNull();
         vi.unstubAllGlobals();
         vi.useRealTimers();
+    });
+});
+
+describe('content videos', () => {
+    const boxes = [
+        { key: 'content:0', x: 0, y: 0, w: 854, h: 480 },
+        { key: 'content:1', x: 0, y: 600, w: 854, h: 480 },
+    ];
+
+    it('finds the video under a point, anywhere on its box', () => {
+        expect(contentVideoAt(boxes, { x: 10, y: 10 })?.key).toBe('content:0');
+        expect(contentVideoAt(boxes, { x: 853, y: 1079 })?.key).toBe('content:1');
+        expect(contentVideoAt(boxes, { x: 400, y: 540 })).toBeNull();
+        expect(contentVideoAt(boxes, { x: -1, y: 10 })).toBeNull();
+    });
+
+    it('ignores boxes that are not laid out', () => {
+        expect(contentVideoAt([{ x: 0, y: 0, w: 0, h: 0 }], { x: 0, y: 0 })).toBeNull();
+    });
+
+    it('accepts the embed links lesson content uses, and nothing else', () => {
+        expect(parseVideoUrl('https://www.youtube.com/embed/BF7LdXLyHCM')).toBe('youtube:BF7LdXLyHCM');
+        expect(parseVideoUrl('https://player.vimeo.com/video/76979871')).toBe('vimeo:76979871');
+        expect(parseVideoUrl('https://evil.example/embed/BF7LdXLyHCM')).toBeNull();
+        expect(parseVideoUrl('javascript:alert(1)')).toBeNull();
     });
 });

@@ -2,23 +2,24 @@ import { hitTest } from './model/geometry';
 import type { Element, Point } from './types';
 
 /**
- * Videos on the board. A video is a `rect` element with a `vid` field, so
- * clients that predate videos still load the board and show a dark box in
- * its place instead of failing on an unknown element type.
+ * Videos that come with the content: YouTube and Vimeo embeds in the
+ * host's underlay (marked `data-lb-video`), and video boxes imported from
+ * old Excalidraw boards. The board plays them; it has no way to add one.
  *
- * `vid` is never a URL. It names a source the board knows how to play:
+ * A video box is a `rect` element with a `vid` field, so clients that
+ * predate videos still load the board and show a dark box in its place
+ * instead of failing on an unknown element type. `vid` is never a URL. It
+ * names a source the board knows how to play:
  *
- *   youtube:<id>[:<start seconds>]   vimeo:<id>[:<private hash>]   file:<ref>
+ *   youtube:<id>[:<start seconds>]   vimeo:<id>[:<private hash>]
  *
  * Embed URLs are built from the parsed id, so nothing a collaborator writes
- * can point a frame at another site. `file:` refs are resolved to a URL by
- * the host app (`VideoOptions.resolveFile`).
+ * can point a frame at another site.
  */
 
 export type VideoSource =
     | { kind: 'youtube'; id: string; start?: number }
-    | { kind: 'vimeo'; id: string; hash?: string }
-    | { kind: 'file'; ref: string };
+    | { kind: 'vimeo'; id: string; hash?: string };
 
 /** Longest `vid` accepted from other clients or storage. */
 export const MAX_VIDEO_SRC = 512;
@@ -39,8 +40,6 @@ export const VIDEO_FILL = '#1e1e1e';
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 const VIMEO_ID = /^[0-9]{1,12}$/;
 const VIMEO_HASH = /^[0-9a-f]{6,32}$/;
-/** Host-defined file references: plain path characters only. */
-const FILE_REF = /^[A-Za-z0-9._/-]{1,400}$/;
 const MAX_START = 24 * 3600;
 
 export function parseVideoSrc(vid: unknown): VideoSource | null {
@@ -49,9 +48,6 @@ export function parseVideoSrc(vid: unknown): VideoSource | null {
     if (colon < 0) return null;
     const kind = vid.slice(0, colon);
     const rest = vid.slice(colon + 1);
-    if (kind === 'file') {
-        return FILE_REF.test(rest) && !rest.split('/').includes('..') ? { kind, ref: rest } : null;
-    }
     const [id, extra, more] = rest.split(':');
     if (more !== undefined) return null;
     if (kind === 'youtube') {
@@ -74,8 +70,6 @@ export function formatVideoSrc(s: VideoSource): string {
             return s.start ? `youtube:${s.id}:${s.start}` : `youtube:${s.id}`;
         case 'vimeo':
             return s.hash ? `vimeo:${s.id}:${s.hash}` : `vimeo:${s.id}`;
-        case 'file':
-            return `file:${s.ref}`;
     }
 }
 
@@ -143,17 +137,14 @@ export function parseVideoUrl(text: string): string | null {
     return null;
 }
 
-/** The player URL for a YouTube or Vimeo video; null for files. */
-export function videoEmbedUrl(s: VideoSource): string | null {
+/** The player URL: YouTube's privacy-enhanced host, or Vimeo's player. */
+export function videoEmbedUrl(s: VideoSource): string {
     if (s.kind === 'youtube') {
         const start = s.start ? `&start=${s.start}` : '';
         return `https://www.youtube-nocookie.com/embed/${s.id}?autoplay=1&playsinline=1&rel=0${start}`;
     }
-    if (s.kind === 'vimeo') {
-        const hash = s.hash ? `&h=${s.hash}` : '';
-        return `https://player.vimeo.com/video/${s.id}?autoplay=1&dnt=1${hash}`;
-    }
-    return null;
+    const hash = s.hash ? `&h=${s.hash}` : '';
+    return `https://player.vimeo.com/video/${s.id}?autoplay=1&dnt=1${hash}`;
 }
 
 /** A small (320×180, ~10 KB) still for a YouTube video. */
@@ -162,7 +153,7 @@ export function videoThumbnailUrl(s: VideoSource): string | null {
 }
 
 export function videoLabel(s: VideoSource): string {
-    return s.kind === 'youtube' ? 'YouTube' : s.kind === 'vimeo' ? 'Vimeo' : 'Video';
+    return s.kind === 'youtube' ? 'YouTube' : 'Vimeo';
 }
 
 export function isVideo(el: Element): boolean {
@@ -221,6 +212,29 @@ export function videoAt(elements: readonly Element[], p: Point): Element | null 
         const el = elements[i];
         if (isVideo(el) && p.x >= el.x && p.x <= el.x + el.w && p.y >= el.y && p.y <= el.y + el.h) {
             return el;
+        }
+    }
+    return null;
+}
+
+/** A video in the host's underlay, in scene units. */
+export interface ContentVideo {
+    src: VideoSource;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+/** The last (top-most) content video containing `p`. */
+export function contentVideoAt<T extends { x: number; y: number; w: number; h: number }>(
+    videos: readonly T[],
+    p: Point,
+): T | null {
+    for (let i = videos.length - 1; i >= 0; i--) {
+        const v = videos[i];
+        if (v.w > 0 && v.h > 0 && p.x >= v.x && p.x <= v.x + v.w && p.y >= v.y && p.y <= v.y + v.h) {
+            return v;
         }
     }
     return null;

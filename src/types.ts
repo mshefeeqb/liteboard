@@ -30,8 +30,8 @@ export interface Element {
     txt?: string;
     fs?: number;
     /**
-     * rect only: the box is a video (see `video.ts`): `youtube:<id>`,
-     * `vimeo:<id>` or `file:<ref>`. Never a URL.
+     * rect only: the box is a video (see `video.ts`): `youtube:<id>` or
+     * `vimeo:<id>`. Never a URL.
      */
     vid?: string;
     /** Creation order: (z, id) sorts elements bottom to top. */

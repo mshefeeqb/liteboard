@@ -14,6 +14,7 @@ export {
     parseVideoSrc,
     parseVideoUrl,
     videoEmbedUrl,
+    videoThumbnailUrl,
     MAX_VIDEO_SRC,
 } from './video';
 export type { VideoSource } from './video';

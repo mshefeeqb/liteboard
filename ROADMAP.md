@@ -48,8 +48,8 @@ low-end devices. This page tracks what is done and what is next.
   (`style`, `undo`, `zoom`, `clear`) and `toolbar.update`, all live.
 - Optional fonts (`loadFont`, `fonts.excalifont`, Kalam, Patrick Hand,
   Caveat) and cursors that show the pen's colour and size.
-- Videos: YouTube and Vimeo links and uploaded files as board elements,
-  played locally on demand with one player at a time.
+- Videos that come with the content (underlay embeds and imported
+  Excalidraw embeds), played locally on demand with one player at a time.
 
 ## Next
 

@@ -89,7 +89,7 @@ component is marked `'use client'` for the Next.js app router.
 | `fontFamily` | system UI | Font for text. |
 | `maxPixelRatio` | `2` (`1.5` on ≤ 2 GB devices) | Caps canvas sharpness. `1.5` saves about 44% canvas memory on Retina screens. |
 | `keyboard` | `true` | Shortcuts while the board has focus. |
-| `video` | `{ paste: true, thumbnails: true }` | Videos on the board; see [Videos](#videos). |
+| `video` | `{ content: true, thumbnails: true }` | Playing videos that come with the content; see [Videos](#videos). |
 
 ## Choosing features
 
@@ -190,7 +190,7 @@ wb.setTheme('dark'); wb.setReadOnly(true); wb.setFont(fontFamily);
 wb.setTools(['pen', 'eraser']); wb.setGestures({ pinchZoom: false });
 await wb.exportPNG({ background: '#fff', drawUnderlay: (ctx, region) => {...} });
 wb.exportSVG();
-wb.addVideo('https://youtu.be/…'); wb.openVideo(id); wb.closeVideo(); wb.playingVideo;
+wb.openVideo(idOrContentKey); wb.closeVideo(); wb.playingVideo;
 wb.on('change' | 'camera' | 'tool' | 'style' | 'selection' | 'history' | 'load' | 'theme' | 'readOnly' | 'video', fn);
 wb.destroy();
 ```
@@ -229,38 +229,48 @@ Run a relay locally with `npm run relay` (see [server/README.md](server/README.m
 
 ### Videos
 
-Paste a YouTube or Vimeo link onto the board (or call `wb.addVideo(link)`)
-and a video box appears for everyone. It moves, resizes, undoes and syncs
-like any shape. Playback is not shared: each viewer presses play and
-watches their own copy.
+The board plays videos that come with the content; it has no way to add
+one. Playback is not shared: each viewer presses play and watches their
+own copy.
 
-- **Playing:** click or tap the play button with the select or hand tool
-  (any tool on a read-only board), or double-click the video with the
-  select tool. Drawing tools draw over the video. Escape or the × above
-  the player closes it.
-- **Cheap until played:** the board draws a placeholder (a YouTube
-  thumbnail when `thumbnails` is on, fetched only while the video is on
+- **Content videos:** mark an element in your `underlay` with
+  `data-lb-video="<YouTube or Vimeo link>"` (watch, embed, short or
+  player links). A click or tap anywhere on it plays the video over that
+  box, unless something is drawn on top there. Render a placeholder
+  (for example `videoThumbnailUrl` and a play icon), not a frame: nothing
+  loads until someone presses play.
+- **Video boxes:** imported Excalidraw boards turn their YouTube and
+  Vimeo embeds into video boxes, which move, resize, undo and sync like
+  any shape. They play from their play button, or a double-click with
+  the select tool.
+- **Playing:** with the select or hand tool (any tool on a read-only
+  board). Drawing tools draw over videos. Escape or the × above the
+  player closes it.
+- **Cheap until played:** video boxes draw a placeholder (a YouTube
+  thumbnail when `thumbnails` is on, fetched only while the box is on
   screen). One player at a time is mounted, on press; it follows pans
-  and zooms with a CSS transform and is removed when closed, deleted,
-  scrolled a screen away, or when the board switches or is destroyed.
-- **Safe by construction:** a video stores `youtube:<id>`, `vimeo:<id>` or
-  `file:<ref>`, never a URL. Player URLs are built from the parsed id on
-  `www.youtube-nocookie.com` and `player.vimeo.com`, in a sandboxed frame
-  (`VIDEO_SANDBOX`). Allow those in your CSP `frame-src`, and
-  `i.ytimg.com` in `img-src` for thumbnails.
-- **Uploaded files:** store the file yourself, add it with
-  `wb.addVideo('file:' + ref)`, and turn refs into URLs with
-  `video.resolveFile(ref)` (http, https or blob). The player is a
-  `<video controls preload="metadata">`.
-- **Older clients:** a video is a `rect` with a `vid` field, so boards
+  and zooms with a CSS transform and is removed when closed, when its
+  video is deleted or leaves the content, when it is scrolled a screen
+  away, or when the board switches or is destroyed.
+- **Safe by construction:** a video box stores `youtube:<id>` or
+  `vimeo:<id>`, never a URL, and content links are parsed the same way.
+  Player URLs are built from the parsed id on `www.youtube-nocookie.com`
+  and `player.vimeo.com`, in a sandboxed frame (`VIDEO_SANDBOX`). Allow
+  those two in your CSP `frame-src`, and `i.ytimg.com` in `img-src` for
+  thumbnails.
+- **Older clients:** a video box is a `rect` with a `vid` field, so boards
   with videos still open on earlier versions, which show a dark box. If
   such a client moves or restyles that box, its version (without `vid`)
   wins and the video becomes a plain box: update every client together.
 
-```ts
-createWhiteboard(el, {
-    video: { resolveFile: (ref) => `https://cdn.example.com/videos/${ref}` },
-});
+```tsx
+<Whiteboard
+    underlay={
+        <div data-lb-video="https://www.youtube.com/embed/dQw4w9WgXcQ" style={{ width: 854, height: 480 }}>
+            <img src={thumbnail} alt="" />
+        </div>
+    }
+/>
 ```
 
 ### Importing Excalidraw boards
