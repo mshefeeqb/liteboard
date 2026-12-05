@@ -212,6 +212,11 @@ describe('video geometry', () => {
         expect(playableVideoAt([el, note], centre, 1, 5)).toBeNull();
         // The note under the video doesn't matter.
         expect(playableVideoAt([note, el], centre, 1, 5)?.id).toBe('v1');
+        // Another video over the play button hides it too.
+        const other = { ...el, id: 'v2', x: el.x + 100, z: 10 };
+        expect(playableVideoAt([el, other], centre, 1, 5)).toBeNull();
+        const beside = { ...el, id: 'v3', x: el.x + el.w * 0.6, y: el.y + el.h * 0.6, z: 10 };
+        expect(playableVideoAt([el, beside], centre, 1, 5)?.id).toBe('v1');
     });
 });
 

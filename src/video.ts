@@ -185,9 +185,9 @@ export function videoAtPlayButton(
 }
 
 /**
- * The video whose play button is at `p`, unless something drawn over it
- * (a note, a shape, a stroke) is what is under `p`. `tolerance` is the
- * selection reach in scene units.
+ * The video whose play button is at `p`, when that video is what is on top
+ * there: a note, shape, stroke or other video drawn over the button hides
+ * it. `tolerance` is the selection reach in scene units.
  */
 export function playableVideoAt(
     elements: readonly Element[],
@@ -200,9 +200,9 @@ export function playableVideoAt(
     for (let i = elements.length - 1; i >= 0; i--) {
         const el = elements[i];
         if (el === video) return video;
-        if (el.vid === undefined && hitTest(el, p, tolerance, 'area')) return null;
+        if (hitTest(el, p, tolerance, 'area')) return null;
     }
-    return video;
+    return null;
 }
 
 /** The top video under `p`. */
