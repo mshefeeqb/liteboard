@@ -38,6 +38,8 @@ export function storableVideoSrc(vid: unknown): vid is string {
 export const VIDEO_FILL = '#1e1e1e';
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+/** Embed paths that are 11 characters long but are not a video id. */
+const YOUTUBE_NOT_IDS = new Set(['videoseries', 'live_stream']);
 const VIMEO_ID = /^[0-9]{1,12}$/;
 const VIMEO_HASH = /^[0-9a-f]{6,32}$/;
 const MAX_START = 24 * 3600;
@@ -111,7 +113,8 @@ export function parseVideoUrl(text: string): string | null {
         if (host === 'youtu.be') id = parts[0] ?? null;
         else if (parts[0] === 'watch') id = q.get('v');
         else if (['embed', 'shorts', 'live', 'v'].includes(parts[0])) id = parts[1] ?? null;
-        if (!id || !YOUTUBE_ID.test(id)) return null;
+        // Playlists and channel streams need their query, which `vid` drops.
+        if (!id || !YOUTUBE_ID.test(id) || YOUTUBE_NOT_IDS.has(id)) return null;
         const start = parseStart(q.get('t') ?? q.get('start'));
         return formatVideoSrc({ kind: 'youtube', id, start });
     }
@@ -186,9 +189,18 @@ export function videoAtPlayButton(
 }
 
 /**
+ * Whether `el` hides a video at `p`: its stroke, its fill, a note or text,
+ * or another video's box. An outline drawn around a video does not.
+ */
+export function coversVideo(el: Element, p: Point, tolerance: number): boolean {
+    return hitTest(el, p, tolerance, isVideo(el) ? 'area' : 'stroke');
+}
+
+/**
  * The video whose play button is at `p`, when that video is what is on top
  * there: a note, shape, stroke or other video drawn over the button hides
- * it. `tolerance` is the selection reach in scene units.
+ * it (an outline around it doesn't). `tolerance` is the selection reach in
+ * scene units.
  */
 export function playableVideoAt(
     elements: readonly Element[],
@@ -201,7 +213,7 @@ export function playableVideoAt(
     for (let i = elements.length - 1; i >= 0; i--) {
         const el = elements[i];
         if (el === video) return video;
-        if (hitTest(el, p, tolerance, 'area')) return null;
+        if (coversVideo(el, p, tolerance)) return null;
     }
     return null;
 }

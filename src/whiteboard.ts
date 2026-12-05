@@ -32,6 +32,7 @@ import type {
 } from './types';
 import {
     contentVideoAt,
+    coversVideo,
     ImageCache,
     parseVideoSrc,
     parseVideoUrl,
@@ -132,7 +133,7 @@ export interface WhiteboardEvents {
     font: string | undefined;
     /** Unsaved activity (strokes being drawn, laser, pointer) to forward. */
     live: LiveEvent;
-    /** The video playing on this screen (element id or `content:<n>`), or null. */
+    /** The video playing on this screen (element id or `content:<n>:<vid>`), or null. */
     video: string | null;
 }
 
@@ -181,6 +182,9 @@ export class Whiteboard {
     private boardIdValue: string | undefined;
     private gestures: Required<Gestures>;
     private underlay: HTMLElement | undefined;
+    /** The underlay's videos, measured (see contentVideos). */
+    private contentCache: (ContentVideo & VideoTarget)[] | null = null;
+    private contentWatch: (() => void) | null = null;
     private resizeObserver: ResizeObserver;
     private cleanups: (() => void)[] = [];
 
@@ -627,7 +631,7 @@ export class Whiteboard {
 
     /**
      * Plays a video on this screen only (each viewer plays their own copy):
-     * a video box by element id, or `content:<n>` for the underlay's n-th
+     * a video box by element id, or `content:<n>:<vid>` for the underlay's n-th
      * `data-lb-video` element.
      */
     openVideo(key: string): void {
@@ -658,6 +662,7 @@ export class Whiteboard {
         this.thumbnails?.destroy();
         this.editor.commit();
         this.resizeObserver.disconnect();
+        this.contentWatch?.();
         this.cleanups.forEach((fn) => fn());
         this.cleanups = [];
         this.renderer.destroy();
@@ -910,7 +915,12 @@ export class Whiteboard {
         if (this.opts.video?.content === false || !this.underlay) return null;
         // Cheap first: most boards have no content videos.
         const hit = contentVideoAt(this.contentVideos(), p);
-        return hit && !this.topElementAt(p) ? hit : null;
+        if (!hit) return null;
+        const els = this.store.elements();
+        for (let i = els.length - 1; i >= 0; i--) {
+            if (coversVideo(els[i], p, tolerance)) return null;
+        }
+        return hit;
     }
 
     /** Content videos play on click, so hovering one shows a pointer. */
@@ -944,34 +954,63 @@ export class Whiteboard {
 
     /**
      * The underlay's playable videos (elements marked `data-lb-video` with a
-     * YouTube or Vimeo link) with their boxes in scene units. Read from the
-     * DOM on demand: only on a press, a hover or a player move.
+     * YouTube or Vimeo link) with their boxes in scene units. Measured once
+     * and kept until the underlay's content or size changes: the boxes don't
+     * move with the camera, so hovering, pressing and following the player
+     * read no layout.
      */
     private contentVideos(): (ContentVideo & VideoTarget)[] {
         const underlay = this.underlay;
-        if (!underlay) return [];
-        const nodes = underlay.querySelectorAll<HTMLElement>('[data-lb-video]');
+        if (!underlay || this.opts.video?.content === false) return [];
+        if (this.contentCache) return this.contentCache;
+        if (!this.contentWatch) {
+            // Images and PDFs above a video finish loading and push it down;
+            // React swaps lesson content in place.
+            const stale = () => {
+                this.contentCache = null;
+                this.video.sync();
+            };
+            const resize = new ResizeObserver(stale);
+            resize.observe(underlay);
+            const mutate = new MutationObserver(stale);
+            mutate.observe(underlay, {
+                subtree: true,
+                childList: true,
+                attributes: true,
+                // Not `style`: the underlay's own transform changes on every pan.
+                attributeFilter: ['data-lb-video'],
+            });
+            this.contentWatch = () => {
+                resize.disconnect();
+                mutate.disconnect();
+            };
+        }
+        const zoom = this.cam.zoom;
+        const u = underlay.getBoundingClientRect();
         const out: (ContentVideo & VideoTarget)[] = [];
-        nodes.forEach((node, i) => {
+        underlay.querySelectorAll<HTMLElement>('[data-lb-video]').forEach((node, i) => {
             const vid = parseVideoUrl(node.dataset.lbVideo ?? '');
             const src = vid ? parseVideoSrc(vid) : null;
             if (!src) return;
-            const box = () => {
-                if (!node.isConnected || !underlay.isConnected) return null;
-                // The underlay's origin is scene (0, 0), scaled by the zoom.
-                const zoom = this.cam.zoom;
-                const u = underlay.getBoundingClientRect();
-                const r = node.getBoundingClientRect();
-                return {
-                    x: (r.left - u.left) / zoom,
-                    y: (r.top - u.top) / zoom,
-                    w: r.width / zoom,
-                    h: r.height / zoom,
-                };
+            // The underlay's origin is scene (0, 0), scaled by the zoom.
+            const r = node.getBoundingClientRect();
+            const box = {
+                x: (r.left - u.left) / zoom,
+                y: (r.top - u.top) / zoom,
+                w: r.width / zoom,
+                h: r.height / zoom,
             };
-            const now = box();
-            if (now) out.push({ ...now, key: `content:${i}`, src, rect: box });
+            // The source is part of the key: a node reused for another video
+            // is another target.
+            const key = `content:${i}:${vid}`;
+            out.push({
+                ...box,
+                key,
+                src,
+                rect: () => this.contentVideos().find((v) => v.key === key) ?? null,
+            });
         });
+        this.contentCache = out;
         return out;
     }
 

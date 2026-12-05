@@ -15,6 +15,7 @@ import {
     videoAt,
     videoAtPlayButton,
     contentVideoAt,
+    coversVideo,
     videoEmbedUrl,
     videoThumbnailUrl,
 } from '../src/video';
@@ -219,6 +220,27 @@ describe('video geometry', () => {
         const beside = { ...el, id: 'v3', x: el.x + el.w * 0.6, y: el.y + el.h * 0.6, z: 10 };
         expect(playableVideoAt([el, beside], centre, 1, 5)?.id).toBe('v1');
     });
+
+    it('still plays inside an outline drawn around it, but not under a filled shape', () => {
+        const frame: Element = {
+            id: 'r1',
+            t: 'rect',
+            x: el.x - 20,
+            y: el.y - 20,
+            w: el.w + 40,
+            h: el.h + 40,
+            c: '#e03131',
+            sw: 2,
+            z: 9,
+            v: 1,
+            by: 'abc',
+        };
+        expect(coversVideo(frame, centre, 5)).toBe(false);
+        expect(playableVideoAt([el, frame], centre, 1, 5)?.id).toBe('v1');
+        const filled = { ...frame, fill: '#e03131' };
+        expect(coversVideo(filled, centre, 5)).toBe(true);
+        expect(playableVideoAt([el, filled], centre, 1, 5)).toBeNull();
+    });
 });
 
 describe('importing and exporting videos', () => {
@@ -307,5 +329,8 @@ describe('content videos', () => {
         expect(parseVideoUrl('https://player.vimeo.com/video/76979871')).toBe('vimeo:76979871');
         expect(parseVideoUrl('https://evil.example/embed/BF7LdXLyHCM')).toBeNull();
         expect(parseVideoUrl('javascript:alert(1)')).toBeNull();
+        // Playlists and channel streams can't be played from an id alone.
+        expect(parseVideoUrl('https://www.youtube.com/embed/videoseries?list=PL123')).toBeNull();
+        expect(parseVideoUrl('https://www.youtube.com/embed/live_stream?channel=UC1')).toBeNull();
     });
 });

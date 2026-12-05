@@ -16,7 +16,7 @@ export interface VideoOptions {
 
 /** What the player sits over: a video box, or a video in the underlay. */
 export interface VideoTarget {
-    /** The element id, or `content:<n>` for the underlay's n-th video. */
+    /** The element id, or `content:<n>:<vid>` for the underlay's n-th video. */
     key: string;
     src: VideoSource;
     /** Its box in scene units now, or null once it is gone. */
@@ -77,8 +77,9 @@ export class VideoPlayer {
         close.textContent = '×';
         // On the board, not in the scaled box: same size at any zoom, and kept
         // on screen however big the box is or wherever it has scrolled.
+        // Above the toolbar (z-index 3), which may share the board's top edge.
         close.style.cssText =
-            'position:absolute;left:0;top:0;z-index:2;width:28px;height:28px;' +
+            'position:absolute;left:0;top:0;z-index:4;width:28px;height:28px;' +
             'padding:0;border:0;border-radius:6px;background:rgba(0,0,0,.75);color:#fff;' +
             'font:20px/28px system-ui,sans-serif;cursor:pointer;';
         close.addEventListener('pointerdown', (e) => {
