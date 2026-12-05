@@ -432,7 +432,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         wb.on('load', sync),
     ];
     const onOutside = (e: PointerEvent) => {
-        if (!panel.hidden && !panel.contains(e.target as Node) && e.target !== styleBtn) {
+        // Inside the style button too (its dot or "Aa"): the button toggles.
+        if (!panel.hidden && !panel.contains(e.target as Node) && !styleBtn?.contains(e.target as Node)) {
             closePanel();
         }
     };
