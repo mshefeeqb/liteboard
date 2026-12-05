@@ -89,10 +89,15 @@ export class History {
                 for (let i = entry.length - 1; i >= 0; i--) {
                     const { before, after } = entry[i];
                     const cur = this.store.get(after.id);
-                    if (!cur || cur.v !== after.v || cur.by !== after.by) continue;
+                    if (!cur || cur.v !== after.v || cur.by !== after.by)
+                        continue;
                     const content = before ?? { ...after, del: 1 as const };
                     const written = this.store.write(content);
                     inverse.push({ before: cur, after: written });
+                    // The step of ours that produced `before` now finds its
+                    // element as just written, so the next press undoes it
+                    // too (several edits of one element, in turn).
+                    if (before) relink(from, before, written);
                 }
             });
             if (inverse.length > 0) {
@@ -103,5 +108,22 @@ export class History {
         }
         this.listener?.();
         return false;
+    }
+}
+
+/**
+ * Points the latest change that wrote `was` (same version and author) at
+ * `now`, which has the same content under a new version. Stops at the latest
+ * change to that element either way, so someone else's change in between
+ * still makes the older step skip.
+ */
+function relink(stack: Entry[], was: Element, now: Element): void {
+    for (let i = stack.length - 1; i >= 0; i--) {
+        for (const change of stack[i]) {
+            if (change.after.id !== was.id) continue;
+            if (change.after.v === was.v && change.after.by === was.by)
+                change.after = now;
+            return;
+        }
     }
 }
