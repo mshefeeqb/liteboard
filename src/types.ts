@@ -29,6 +29,10 @@ export interface Element {
     /** text, note: content and font size. */
     txt?: string;
     fs?: number;
+    /** text, note: font, when not the board's own (hand-drawn) font. */
+    ff?: 'sans' | 'mono';
+    /** text, note: line alignment, when not left. */
+    ta?: 'center' | 'right';
     /**
      * rect only: the box is a video (see `video.ts`): `youtube:<id>` or
      * `vimeo:<id>`. Never a URL.
@@ -65,10 +69,18 @@ export type ToolName =
 
 export type Theme = 'light' | 'dark';
 
+/** Text fonts: the board's font (hand-drawn in most hosts), system sans, monospace. */
+export type TextFont = 'hand' | 'sans' | 'mono';
+export type TextAlign = 'left' | 'center' | 'right';
+
 export interface Style {
     color: string;
     strokeWidth: number;
     fontSize: number;
+    /** Font for new text and notes. Default 'hand' (the board's font). */
+    fontFamily: TextFont;
+    /** Alignment for new text and notes. Default 'left'. */
+    textAlign: TextAlign;
     /** Fill for rect and ellipse; undefined draws an outline. */
     fill?: string;
     /** Paper colour for sticky notes. */

@@ -81,7 +81,7 @@ component is marked `'use client'` for the Next.js app router.
 | `readOnly` | `false` | Only pan and the laser pointer remain. |
 | `tools` | all | Any of `select hand pen line arrow rect ellipse text note eraser laser`, in toolbar order. |
 | `tool` | `'pen'` | Starting tool. |
-| `style` | `{ color: '#1e1e1e', strokeWidth: 2, fontSize: 20, noteColor: '#ffec99' }` | Starting style. |
+| `style` | `{ color: '#1e1e1e', strokeWidth: 2, fontSize: 20, fontFamily: 'hand', textAlign: 'left', noteColor: '#ffec99' }` | Starting style. |
 | `penResetsWidth` | `false` | Choosing the pen resets the width to `style.strokeWidth`. |
 | `gestures` | `{ pinchZoom: true, twoFingerPan: true, wheel: 'pan' }` | Touch and wheel behaviour. |
 | `background` | transparent | Board colour. |
@@ -123,6 +123,7 @@ toolbar.update({ zoom: true });
 | `zoom` | `false` | Zoom out, level (tap to reset), zoom in |
 | `clear` | `false` | Clear board, which asks for a second tap |
 | `colors`, `widths`, `noteColors` | built in | Choices offered in the panel |
+| `fontSizes` | `[16, 20, 28, 36]` | Text sizes offered as S, M, L, XL |
 | `labels` | English | Tooltips, e.g. for translation |
 | `position` | `'auto'` | `'left'`, `'top'`, `'bottom'`, or auto (bottom on narrow boards) |
 
@@ -178,6 +179,31 @@ All are under the SIL Open Font License 1.1, which allows use in paid
 products. Keep `OFL.txt` with the font file and don't sell the font on its
 own. To mix fonts (e.g. Excalifont for English, Kalam for Hindi), load both
 and pass `fontStack(fonts.excalifont, fonts.kalam)` as `fontFamily`.
+
+## Text options
+
+Each text and sticky note has its own font, size and alignment. With the
+text or note tool, or text selected, the style button shows **Aa** and its
+panel offers:
+
+- **Font:** Hand-drawn (the board's `fontFamily`), Normal (system sans) or
+  Code (system monospace). Only system fonts are added, so nothing extra
+  downloads.
+- **Size:** S, M, L, XL (`toolbar.fontSizes`, default 16, 20, 28, 36).
+- **Alignment:** left, centre or right. Lines align within the text's box
+  (as wide as its longest line) or the note.
+
+Picking one restyles the selected text and notes as one undoable step, and
+the text being typed. Selecting text shows its settings in the panel. From
+code: `wb.setStyle({ fontFamily: 'mono', fontSize: 28, textAlign: 'center' })`.
+
+Stored as `ff` (`'sans'` or `'mono'`) and `ta` (`'center'` or `'right'`)
+on the element, only when not the default. On the wire they trail the
+element, so earlier clients read the board and draw the text in the
+default font, left-aligned. If such a client edits that text, the options
+are lost: update every client together. Excalidraw imports keep font
+family (Virgil and Excalifont as hand-drawn; Helvetica, Nunito and Lilita
+as Normal; Cascadia and Comic Shanns as Code), size and alignment.
 
 ## API
 
