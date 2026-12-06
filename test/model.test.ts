@@ -115,6 +115,51 @@ describe('history', () => {
         expect(mine.get('p')!.x).toBe(100);
         expect(mine.get('p')!.del).toBeUndefined();
     });
+
+    it('undoes and redoes several edits of one element in turn', () => {
+        const s = new Store('a');
+        const h = new History(s);
+        const [el] = h.commit([pen('p', [0, 0, 1, 1])]);
+        h.commit([{ ...el, x: 10 }]);
+        h.commit([{ ...s.get('p')!, x: 20 }]);
+        h.commit([{ ...s.get('p')!, x: 30 }]);
+        const xs = () => (s.get('p')?.del ? 'gone' : s.get('p')!.x);
+        expect([h.undo() && xs(), h.undo() && xs(), h.undo() && xs(), h.undo() && xs()]).toEqual([20, 10, el.x, 'gone']);
+        expect(h.canUndo).toBe(false);
+        expect([h.redo() && xs(), h.redo() && xs(), h.redo() && xs(), h.redo() && xs()]).toEqual([el.x, 10, 20, 30]);
+    });
+
+    it('undoes several moves of a whole selection in turn', () => {
+        const s = new Store('a');
+        const h = new History(s);
+        h.commit([pen('p', [0, 0, 1, 1]), pen('q', [5, 5, 6, 6])]);
+        const x0 = [s.get('p')!.x, s.get('q')!.x];
+        for (const dx of [10, 20]) h.commit(['p', 'q'].map((id) => ({ ...s.get(id)!, x: s.get(id)!.x + dx })));
+        const xs = () => [s.get('p')!.x, s.get('q')!.x];
+        h.undo();
+        expect(xs()).toEqual([x0[0] + 10, x0[1] + 10]);
+        h.undo();
+        expect(xs()).toEqual(x0);
+        h.redo();
+        h.redo();
+        expect(xs()).toEqual([x0[0] + 30, x0[1] + 30]);
+    });
+
+    it("still stops at someone else's change between my edits", () => {
+        const mine = new Store('a');
+        const h = new History(mine);
+        const [el] = h.commit([pen('p', [0, 0, 1, 1])]);
+        h.commit([{ ...el, x: 10 }]);
+        const theirs = new Store('b');
+        theirs.merge([mine.get('p')!]);
+        mine.merge([theirs.write({ ...mine.get('p')!, y: 50 })]);
+        h.commit([{ ...mine.get('p')!, x: 20 }]);
+        expect(h.undo()).toBe(true);
+        expect(mine.get('p')).toMatchObject({ x: 10, y: 50 });
+        // Undoing my x: 10 would throw away their y: 50, so nothing is left to undo.
+        expect(h.undo()).toBe(false);
+        expect(mine.get('p')).toMatchObject({ x: 10, y: 50 });
+    });
 });
 
 describe('geometry', () => {

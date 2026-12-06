@@ -13,6 +13,13 @@ import { ProtocolError, Reader, Writer } from './buffer';
  * clients keep working. A video is a rect with VID set for this reason; a
  * new element type would make old readers reject the whole board.
  *
+ * The flags byte is full, so its last bit (EXT) says a varint of extension
+ * flags follows the video, each with its field after it, in bit order:
+ *
+ *   … · [vid] · [ext flags · [font] · [align]]
+ *
+ * Later fields take the next extension bits.
+ *
  * Coordinates are tenths as zigzag varints; points are deltas, which are
  * almost always one byte each. A handwritten stroke is about 60–100 bytes.
  */
@@ -26,6 +33,15 @@ const TXT = 8;
 const FS = 16;
 const DEL = 32;
 const VID = 64;
+const EXT = 128;
+
+// Extension flags.
+const X_FONT = 1;
+const X_ALIGN = 2;
+
+/** Wire codes; 0 is the default (board font, left) and is never written. */
+const FONTS = [undefined, 'sans', 'mono'] as const;
+const ALIGNS = [undefined, 'center', 'right'] as const;
 
 const MAX_POINTS = 20_000;
 const MAX_TEXT = 10_000;
@@ -60,6 +76,10 @@ export function writeElement(w: Writer, el: Element): void {
     if (el.fs !== undefined) flags |= FS;
     if (el.del) flags |= DEL;
     if (el.vid !== undefined) flags |= VID;
+    let ext = 0;
+    if (el.ff !== undefined) ext |= X_FONT;
+    if (el.ta !== undefined) ext |= X_ALIGN;
+    if (ext) flags |= EXT;
 
     w.str(el.id).uint(el.v).str(el.by);
     w.byte(TYPES.indexOf(el.t)).byte(flags).uint(el.z);
@@ -85,8 +105,13 @@ export function writeElement(w: Writer, el: Element): void {
     if (el.fill !== undefined) writeColor(w, el.fill);
     if (el.txt !== undefined) w.str(el.txt);
     if (el.fs !== undefined) w.tenth(el.fs);
-    // Last, so readers that don't know it stop before it.
+    // After everything older readers know, so they stop before it.
     if (el.vid !== undefined) w.str(el.vid);
+    if (ext) {
+        w.uint(ext);
+        if (ext & X_FONT) w.uint(Math.max(0, FONTS.indexOf(el.ff)));
+        if (ext & X_ALIGN) w.uint(Math.max(0, ALIGNS.indexOf(el.ta)));
+    }
 }
 
 /** Encodes one element on its own (what the server stores per row). */
@@ -145,6 +170,20 @@ export function readElement(r: Reader): Element {
         // value is dropped rather than failing the element.
         const vid = utf8.decode(r.bytes(r.uint()));
         if (t === 'rect' && storableVideoSrc(vid)) el.vid = vid;
+    }
+    if (flags & EXT) {
+        const ext = r.uint();
+        const text = t === 'text' || t === 'note';
+        // Unknown codes (a later version's fonts) fall back to the defaults.
+        if (ext & X_FONT) {
+            const ff = FONTS[r.uint()];
+            if (ff && text) el.ff = ff;
+        }
+        if (ext & X_ALIGN) {
+            const ta = ALIGNS[r.uint()];
+            if (ta && text) el.ta = ta;
+        }
+        // Later extension fields come after these; this version stops here.
     }
     return el;
 }

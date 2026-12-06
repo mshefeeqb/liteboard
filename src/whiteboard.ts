@@ -6,7 +6,7 @@ import { elementBounds, nanoid, round1, unionRect } from './model/geometry';
 import { History } from './model/history';
 import { Store } from './model/store';
 import { inkColor } from './render/color';
-import { NOTE_SIZE, NOTE_TEXT } from './render/draw';
+import { elementFont, LINE_HEIGHT, measureText, NOTE_PADDING, NOTE_SIZE, NOTE_TEXT, wrapText } from './render/draw';
 import { LASER_CURSOR, penCursor } from './cursors';
 import { Renderer } from './render/renderer';
 import { RemoteLayer } from './live';
@@ -141,6 +141,8 @@ const DEFAULT_STYLE: Style = {
     color: '#1e1e1e',
     strokeWidth: 2,
     fontSize: 20,
+    fontFamily: 'hand',
+    textAlign: 'left',
     noteColor: '#ffec99',
 };
 const DOUBLE_TAP_MS = 350;
@@ -425,34 +427,81 @@ export class Whiteboard {
         return this.currentStyle;
     }
 
-    /** Changes the drawing style, and restyles the selection. */
+    /**
+     * Changes the drawing style, and restyles the selection and the text
+     * being typed. Font, size and alignment apply to text and notes.
+     */
     setStyle(patch: Partial<Style>): void {
         this.currentStyle = { ...this.currentStyle, ...patch };
+        const text = textPatch(patch);
+        if (text && this.editor.isOpen) this.editor.restyle(text);
         if (this.selected.size > 0 && !this.readOnlyFlag) {
             const updates: Element[] = [];
+            const editing = this.editor.editingId;
             for (const id of this.selected) {
                 const el = this.store.get(id);
                 // Videos keep their look.
                 if (!el || el.del || el.vid !== undefined) continue;
-                const next = { ...el };
+                const isText = el.t === 'text' || el.t === 'note';
+                // The text being typed takes font settings through the
+                // editor, which saves them with the text as one step.
+                const restyle = text !== null && isText && id !== editing;
+                const next = restyle ? this.restyleText(el, text) : { ...el };
+                let changed = restyle;
                 if (el.t === 'note') {
-                    if (patch.noteColor === undefined) continue;
-                    next.fill = patch.noteColor;
-                    updates.push(next);
+                    if (patch.noteColor !== undefined) {
+                        next.fill = patch.noteColor;
+                        changed = true;
+                    }
+                    if (changed) updates.push(next);
                     continue;
                 }
-                if (patch.color !== undefined) next.c = patch.color;
-                if (patch.strokeWidth !== undefined && el.t !== 'text') next.sw = patch.strokeWidth;
+                if (patch.color !== undefined) {
+                    next.c = patch.color;
+                    changed = true;
+                }
+                if (patch.strokeWidth !== undefined && el.t !== 'text') {
+                    next.sw = patch.strokeWidth;
+                    changed = true;
+                }
                 if ('fill' in patch && (el.t === 'rect' || el.t === 'ellipse')) {
                     if (patch.fill) next.fill = patch.fill;
                     else delete next.fill;
+                    changed = true;
                 }
-                updates.push(next);
+                // Font settings leave strokes and shapes as they are.
+                if (changed) updates.push(next);
             }
             if (updates.length > 0) this.history.commit(updates);
         }
         this.updateCursor();
         this.events.emit('style', this.currentStyle);
+    }
+
+    /** A text or note with new font settings, re-measured to fit them. */
+    private restyleText(el: Element, text: TextPatch): Element {
+        const next = { ...el };
+        if (text.fs !== undefined) next.fs = text.fs;
+        if ('ff' in text) {
+            if (text.ff) next.ff = text.ff;
+            else delete next.ff;
+        }
+        if ('ta' in text) {
+            if (text.ta) next.ta = text.ta;
+            else delete next.ta;
+        }
+        const fs = next.fs ?? 20;
+        const family = elementFont(next.ff, this.opts.fontFamily);
+        if (el.t === 'text') {
+            const { w, h } = measureText(next.txt ?? '', fs, family);
+            next.w = w;
+            next.h = h;
+        } else {
+            // A note keeps its width and grows to fit, like when typing.
+            const lines = wrapText(next.txt ?? '', fs, next.w - NOTE_PADDING * 2, family);
+            next.h = Math.max(next.h, Math.ceil(lines.length * fs * LINE_HEIGHT + NOTE_PADDING * 2));
+        }
+        return next;
     }
 
     get theme(): Theme {
@@ -519,6 +568,20 @@ export class Whiteboard {
         }
         this.selected = next;
         this.renderer.invalidate();
+        // The style panel shows the selected text's font, size and alignment.
+        for (const id of next) {
+            const el = this.store.get(id);
+            if (el && (el.t === 'text' || el.t === 'note')) {
+                this.currentStyle = {
+                    ...this.currentStyle,
+                    fontSize: el.fs ?? 20,
+                    fontFamily: el.ff ?? 'hand',
+                    textAlign: el.ta ?? 'left',
+                };
+                this.events.emit('style', this.currentStyle);
+                break;
+            }
+        }
         this.events.emit('selection', [...next]);
     }
 
@@ -746,6 +809,7 @@ export class Whiteboard {
                 fill: this.currentStyle.noteColor,
                 txt: '',
                 fs: this.currentStyle.fontSize,
+                ...textFields(this.currentStyle),
                 c: NOTE_TEXT,
                 sw: 1,
             },
@@ -1240,4 +1304,37 @@ export class Whiteboard {
 
 export function createWhiteboard(container: HTMLElement, options?: WhiteboardOptions): Whiteboard {
     return new Whiteboard(container, options);
+}
+
+/** Font settings as element fields (defaults are left out). */
+export function textFields(style: Pick<Style, 'fontFamily' | 'textAlign'>): Pick<Element, 'ff' | 'ta'> {
+    const out: Pick<Element, 'ff' | 'ta'> = {};
+    if (style.fontFamily !== 'hand') out.ff = style.fontFamily;
+    if (style.textAlign !== 'left') out.ta = style.textAlign;
+    return out;
+}
+
+export interface TextPatch {
+    fs?: number;
+    ff?: Element['ff'];
+    ta?: Element['ta'];
+}
+
+/** The text part of a style change, or null when it has none. */
+function textPatch(patch: Partial<Style>): TextPatch | null {
+    const out: TextPatch = {};
+    let any = false;
+    if (patch.fontSize !== undefined) {
+        out.fs = patch.fontSize;
+        any = true;
+    }
+    if (patch.fontFamily !== undefined) {
+        out.ff = patch.fontFamily === 'hand' ? undefined : patch.fontFamily;
+        any = true;
+    }
+    if (patch.textAlign !== undefined) {
+        out.ta = patch.textAlign === 'left' ? undefined : patch.textAlign;
+        any = true;
+    }
+    return any ? out : null;
 }
