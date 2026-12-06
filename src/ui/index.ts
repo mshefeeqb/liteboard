@@ -1,6 +1,7 @@
 import type { Whiteboard } from '../whiteboard';
-import type { ToolName } from '../types';
+import type { TextAlign, TextFont, ToolName } from '../types';
 import { inkColor } from '../render/color';
+import { DEFAULT_FONT, elementFont } from '../render/draw';
 import { CSS } from './styles';
 
 export interface ToolbarOptions {
@@ -12,6 +13,8 @@ export interface ToolbarOptions {
     widths?: number[];
     /** Sticky note paper colours offered. */
     noteColors?: string[];
+    /** Text sizes offered as S, M, L, XL (scene units). Default 16, 20, 28, 36. */
+    fontSizes?: [number, number, number, number];
     /** Undo and redo buttons. Default true. */
     undo?: boolean;
     /** Colour and width button. Default true. */
@@ -24,7 +27,27 @@ export interface ToolbarOptions {
     labels?: Partial<Record<LabelKey, string>>;
 }
 
-type LabelKey = ToolName | 'undo' | 'redo' | 'style' | 'zoomIn' | 'zoomOut' | 'zoomReset' | 'clear' | 'clearConfirm';
+type LabelKey =
+    | ToolName
+    | 'undo'
+    | 'redo'
+    | 'style'
+    | 'textStyle'
+    | 'zoomIn'
+    | 'zoomOut'
+    | 'zoomReset'
+    | 'clear'
+    | 'clearConfirm'
+    | 'fontHand'
+    | 'fontSans'
+    | 'fontMono'
+    | 'sizeS'
+    | 'sizeM'
+    | 'sizeL'
+    | 'sizeXL'
+    | 'alignLeft'
+    | 'alignCenter'
+    | 'alignRight';
 
 export interface Toolbar {
     element: HTMLElement;
@@ -72,11 +95,29 @@ const LABELS: Record<LabelKey, string> = {
     undo: 'Undo',
     redo: 'Redo',
     style: 'Colour and width',
+    textStyle: 'Text style',
+    fontHand: 'Hand-drawn',
+    fontSans: 'Normal',
+    fontMono: 'Code',
+    sizeS: 'Small',
+    sizeM: 'Medium',
+    sizeL: 'Large',
+    sizeXL: 'Extra large',
+    alignLeft: 'Align left',
+    alignCenter: 'Align centre',
+    alignRight: 'Align right',
+};
+
+const ALIGN_ICONS: Record<TextAlign, string> = {
+    left: 'M4 6h16M4 10h10M4 14h16M4 18h10',
+    center: 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    right: 'M4 6h16M10 10h10M4 14h16M10 18h10',
 };
 
 const DEFAULT_COLORS = ['#1e1e1e', '#e03131', '#1971c2', '#2f9e44', '#f08c00', '#9c36b5', '#868e96'];
 const DEFAULT_WIDTHS = [1, 2, 4];
 const DEFAULT_NOTE_COLORS = ['#ffec99', '#ffc9c9', '#a5d8ff', '#b2f2bb', '#eebefa'];
+const DEFAULT_FONT_SIZES: [number, number, number, number] = [16, 20, 28, 36];
 const VIEW_TOOLS: ReadonlySet<ToolName> = new Set(['hand', 'laser']);
 const NARROW = 640;
 
@@ -116,6 +157,12 @@ function button(label: string, html: string, onClick: () => void): HTMLButtonEle
     return b;
 }
 
+/** Keeps the keyboard in the text being typed while the button is pressed. */
+function keepFocus(b: HTMLButtonElement): HTMLButtonElement {
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    return b;
+}
+
 /** Adds the built-in toolbar to a board. */
 export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Toolbar {
     injectStyles();
@@ -123,6 +170,21 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
     const labels = () => ({ ...LABELS, ...options.labels });
     const notesInFocus = () =>
         wb.toolId === 'note' || wb.selection.some((id) => wb.store.get(id)?.t === 'note');
+    const textInFocus = () =>
+        wb.toolId === 'text' ||
+        wb.toolId === 'note' ||
+        wb.selection.some((id) => {
+            const t = wb.store.get(id)?.t;
+            return t === 'text' || t === 'note';
+        });
+    const onlyText = () =>
+        wb.toolId === 'text' ||
+        wb.toolId === 'note' ||
+        (wb.selection.length > 0 &&
+            wb.selection.every((id) => {
+                const t = wb.store.get(id)?.t;
+                return t === 'text' || t === 'note';
+            }));
 
     const bar = document.createElement('div');
     bar.className = 'lb-toolbar';
@@ -159,7 +221,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         const editing = !wb.readOnly;
         const extras: HTMLElement[] = [];
         if (editing && options.style !== false) {
-            const sb = button(l.style, '<span class="lb-dot"></span>', () => {
+            const sb = button(l.style, '<span class="lb-dot"></span><span class="lb-aa">Aa</span>', () => {
                 panel.hidden = !panel.hidden;
                 sb.setAttribute('aria-expanded', String(!panel.hidden));
                 if (!panel.hidden) {
@@ -167,7 +229,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
                     layout();
                 }
             });
-            styleBtn = sb;
+            styleBtn = keepFocus(sb);
             extras.push(sb);
         }
         if (editing && options.undo !== false) {
@@ -215,8 +277,64 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         layout();
     };
 
+    const row = () => Object.assign(document.createElement('div'), { className: 'lb-row' });
+    const pick = (b: HTMLButtonElement, on: boolean) => {
+        b.setAttribute('aria-pressed', String(on));
+        panel.lastElementChild?.appendChild(b);
+    };
+
+    /** Font, size and alignment: for text and notes. */
+    const renderTextRows = () => {
+        const l = labels();
+        const style = wb.style;
+        panel.appendChild(row());
+        const fonts: [TextFont, string][] = [
+            ['hand', l.fontHand],
+            ['sans', l.fontSans],
+            ['mono', l.fontMono],
+        ];
+        for (const [f, label] of fonts) {
+            const family = f === 'hand' ? wb.font ?? DEFAULT_FONT : elementFont(f)!;
+            const b = button(label, '<span class="lb-aa-sample">Aa</span>', () => {
+                wb.setStyle({ fontFamily: f });
+                renderPanel();
+            });
+            (b.firstElementChild as HTMLElement).style.fontFamily = family;
+            pick(b, style.fontFamily === f);
+        }
+        panel.appendChild(row());
+        const sizes = options.fontSizes ?? DEFAULT_FONT_SIZES;
+        const names: [string, string][] = [
+            ['S', l.sizeS],
+            ['M', l.sizeM],
+            ['L', l.sizeL],
+            ['XL', l.sizeXL],
+        ];
+        names.forEach(([short, label], i) => {
+            const b = button(label, `<span class="lb-size-label">${short}</span>`, () => {
+                wb.setStyle({ fontSize: sizes[i] });
+                renderPanel();
+            });
+            pick(b, style.fontSize === sizes[i]);
+        });
+        panel.appendChild(row());
+        const aligns: [TextAlign, string][] = [
+            ['left', l.alignLeft],
+            ['center', l.alignCenter],
+            ['right', l.alignRight],
+        ];
+        for (const [a, label] of aligns) {
+            const b = button(label, icon(ALIGN_ICONS[a]), () => {
+                wb.setStyle({ textAlign: a });
+                renderPanel();
+            });
+            pick(b, style.textAlign === a);
+        }
+    };
+
     const renderPanel = () => {
         panel.textContent = '';
+        if (textInFocus()) renderTextRows();
         const swatches = document.createElement('div');
         swatches.className = 'lb-row';
         for (const c of options.colors ?? DEFAULT_COLORS) {
@@ -248,9 +366,12 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
             b.setAttribute('aria-pressed', String(wb.style.noteColor === c));
             papers.appendChild(b);
         }
-        // The note tool only needs paper colours; a mixed selection gets both.
-        if (wb.toolId !== 'note') panel.append(swatches, sizes);
+        // The note tool only needs paper colours, text no stroke widths; a
+        // mixed selection gets everything.
+        if (wb.toolId !== 'note') panel.append(swatches);
+        if (wb.toolId !== 'note' && !onlyText()) panel.append(sizes);
         if (notesInFocus()) panel.append(papers);
+        for (const b of panel.querySelectorAll<HTMLButtonElement>('.lb-btn')) keepFocus(b);
     };
 
     const sync = () => {
@@ -260,6 +381,15 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
             dot.style.background =
                 wb.toolId === 'note' ? wb.style.noteColor : inkColor(wb.style.color, wb.theme);
             dot.style.boxShadow = `0 0 0 ${Math.min(4, wb.style.strokeWidth)}px var(--lb-ring)`;
+            // Text in focus: the button shows "Aa" and opens the text options.
+            const text = textInFocus();
+            styleBtn.classList.toggle('lb-text', text);
+            const l = labels();
+            const label = text ? l.textStyle : l.style;
+            styleBtn.title = label;
+            styleBtn.setAttribute('aria-label', label);
+            (styleBtn.lastElementChild as HTMLElement).style.color =
+                wb.toolId === 'note' ? 'inherit' : inkColor(wb.style.color, wb.theme);
         }
         if (undoBtn) undoBtn.disabled = !wb.canUndo;
         if (redoBtn) redoBtn.disabled = !wb.canRedo;
@@ -288,6 +418,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
             if (!panel.hidden) renderPanel();
         }),
         wb.on('selection', () => {
+            sync();
             if (!panel.hidden) renderPanel();
         }),
         wb.on('style', sync),
@@ -301,7 +432,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         wb.on('load', sync),
     ];
     const onOutside = (e: PointerEvent) => {
-        if (!panel.hidden && !panel.contains(e.target as Node) && e.target !== styleBtn) {
+        // Inside the style button too (its dot or "Aa"): the button toggles.
+        if (!panel.hidden && !panel.contains(e.target as Node) && !styleBtn?.contains(e.target as Node)) {
             closePanel();
         }
     };

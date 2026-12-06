@@ -85,6 +85,8 @@ export class History {
         while (from.length > 0) {
             const entry = from.pop()!;
             const inverse: Entry = [];
+            // Our own earlier states this press rewrote, by element id.
+            const moved = new Map<string, { was: Element; now: Element }>();
             this.store.transact(() => {
                 for (let i = entry.length - 1; i >= 0; i--) {
                     const { before, after } = entry[i];
@@ -93,8 +95,15 @@ export class History {
                     const content = before ?? { ...after, del: 1 as const };
                     const written = this.store.write(content);
                     inverse.push({ before: cur, after: written });
+                    if (before && before.by === this.store.clientId) {
+                        moved.set(before.id, { was: before, now: written });
+                    }
                 }
             });
+            // The steps of ours that produced those states now find their
+            // elements as just written, so the next press undoes them too
+            // (several edits of one element, in turn).
+            if (moved.size > 0) relink(from, moved);
             if (inverse.length > 0) {
                 to.push(inverse);
                 this.listener?.();
@@ -103,5 +112,23 @@ export class History {
         }
         this.listener?.();
         return false;
+    }
+}
+
+/**
+ * Points the latest change to each moved element at its new state, when that
+ * change wrote the old state (same version and author): same content under a
+ * new version. Stops at the latest change to each element either way, so
+ * someone else's change in between still makes the older step skip. One walk
+ * of the stack, newest first.
+ */
+function relink(stack: Entry[], moved: Map<string, { was: Element; now: Element }>): void {
+    for (let i = stack.length - 1; i >= 0 && moved.size > 0; i--) {
+        for (const change of stack[i]) {
+            const m = moved.get(change.after.id);
+            if (!m) continue;
+            if (change.after.v === m.was.v && change.after.by === m.was.by) change.after = m.now;
+            moved.delete(change.after.id);
+        }
     }
 }

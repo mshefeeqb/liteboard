@@ -21,11 +21,23 @@ interface ExcalidrawElement {
     text?: string;
     originalText?: string;
     fontSize?: number;
+    /** 1 Virgil, 5 Excalifont: hand-drawn; 2 Helvetica, 6 Nunito, 7 Lilita One: normal; 3 Cascadia, 8 Comic Shanns: code. */
+    fontFamily?: number;
+    textAlign?: string;
     /** embeddable, iframe: the embedded page. */
     link?: string | null;
 }
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+/** Excalidraw's font and alignment, as liteboard's (unknown fonts stay hand-drawn). */
+function textOptions(el: ExcalidrawElement): Pick<Element, 'ff' | 'ta'> {
+    const out: Pick<Element, 'ff' | 'ta'> = {};
+    if (el.fontFamily === 2 || el.fontFamily === 6 || el.fontFamily === 7) out.ff = 'sans';
+    else if (el.fontFamily === 3 || el.fontFamily === 8) out.ff = 'mono';
+    if (el.textAlign === 'center' || el.textAlign === 'right') out.ta = el.textAlign;
+    return out;
+}
 
 function convert(el: ExcalidrawElement, z: number): Element | null {
     if (el.isDeleted || !finite(el.x) || !finite(el.y)) return null;
@@ -96,6 +108,7 @@ function convert(el: ExcalidrawElement, z: number): Element | null {
                 txt,
                 fs: finite(el.fontSize) ? el.fontSize : 20,
                 sw: 1,
+                ...textOptions(el),
             };
         }
         case 'embeddable':
