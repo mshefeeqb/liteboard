@@ -12,6 +12,7 @@ import {
     wrapText,
 } from './render/draw';
 import type { Element, Rect, Theme } from './types';
+import { playButton, VIDEO_FILL } from './video';
 
 export interface ExportOptions {
     /** Area to export, in scene units. Defaults to the drawing plus padding. */
@@ -117,6 +118,17 @@ export function exportSVG(elements: readonly Element[], opts: ExportOptions = {}
                 break;
             }
             case 'rect':
+                if (el.vid !== undefined) {
+                    // Placeholder with a play symbol; exports never embed players.
+                    const b = playButton(el);
+                    const t = b.r * 0.42;
+                    out.push(
+                        `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${Math.min(8, el.w / 8, el.h / 8)}" fill="${VIDEO_FILL}"/>`,
+                        `<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="#ffffff" fill-opacity="0.92"/>`,
+                        `<path d="M${b.x - t * 0.7} ${b.y - t}L${b.x + t} ${b.y}L${b.x - t * 0.7} ${b.y + t}Z" fill="${VIDEO_FILL}"/>`,
+                    );
+                    break;
+                }
                 out.push(`<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" ${fill} ${stroke}/>`);
                 break;
             case 'ellipse':

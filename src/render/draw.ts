@@ -1,5 +1,6 @@
 import { getStroke } from 'perfect-freehand';
 import type { Element, Theme } from '../types';
+import { parseVideoSrc, playButton, VIDEO_FILL, videoLabel, videoThumbnailUrl } from '../video';
 import { inkColor } from './color';
 
 export { inkColor };
@@ -107,6 +108,11 @@ export interface DrawOptions {
     fontFamily?: string;
     /** Draws a live stroke without caching its path. */
     live?: boolean;
+    /**
+     * Video thumbnails: returns the image once loaded, null until then.
+     * Without it videos are drawn with a plain placeholder (exports).
+     */
+    image?: (url: string) => CanvasImageSource | null;
 }
 
 export function drawElement(
@@ -122,6 +128,12 @@ export function drawElement(
     ctx.lineWidth = el.sw;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
+
+    if (el.t === 'rect' && el.vid !== undefined) {
+        drawVideo(ctx, el, opts);
+        ctx.restore();
+        return;
+    }
 
     switch (el.t) {
         case 'pen': {
@@ -209,6 +221,60 @@ export function drawElement(
         }
     }
     ctx.restore();
+}
+
+/**
+ * A video's placeholder: a dark box, the thumbnail if there is one, a play
+ * button and the source's name. Drawn in the element's own coordinates.
+ * Nothing is fetched for it except, optionally, a small thumbnail.
+ */
+function drawVideo(ctx: CanvasRenderingContext2D, el: Element, opts: DrawOptions): void {
+    const { w, h } = el;
+    const src = parseVideoSrc(el.vid);
+    const r = Math.min(8, w / 8, h / 8);
+    ctx.fillStyle = VIDEO_FILL;
+    roundRect(ctx, 0, 0, w, h, r);
+    ctx.fill();
+    const thumbUrl = src && opts.image ? videoThumbnailUrl(src) : null;
+    const thumb = thumbUrl ? opts.image!(thumbUrl) : null;
+    if (thumb) {
+        ctx.save();
+        roundRect(ctx, 0, 0, w, h, r);
+        ctx.clip();
+        // Cover the box, keeping the picture's shape (thumbnails are 16:9).
+        const scale = Math.max(w / 16, h / 9);
+        const tw = 16 * scale;
+        const th = 9 * scale;
+        ctx.drawImage(thumb, (w - tw) / 2, (h - th) / 2, tw, th);
+        ctx.restore();
+    }
+    const b = playButton(el);
+    const cx = b.x - el.x;
+    const cy = b.y - el.y;
+    ctx.beginPath();
+    ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = src ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.35)';
+    ctx.fill();
+    ctx.beginPath();
+    const t = b.r * 0.42;
+    ctx.moveTo(cx - t * 0.7, cy - t);
+    ctx.lineTo(cx + t, cy);
+    ctx.lineTo(cx - t * 0.7, cy + t);
+    ctx.closePath();
+    ctx.fillStyle = VIDEO_FILL;
+    ctx.fill();
+    const fs = Math.min(18, Math.max(8, Math.min(w, h) * 0.07));
+    if (h > fs * 3) {
+        const label = src ? videoLabel(src) : 'Unsupported video';
+        ctx.font = textFont(fs, DEFAULT_FONT);
+        ctx.textBaseline = 'bottom';
+        const pad = fs * 0.6;
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        ctx.fillRect(pad * 0.5, h - fs - pad * 1.5, tw + pad, fs + pad);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, pad, h - pad);
+    }
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

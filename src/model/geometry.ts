@@ -203,7 +203,9 @@ export function hitTest(
             return false;
         }
         case 'rect': {
-            if (mode === 'area' || el.fill) return true;
+            // A video only erases at its edge, so rubbing out notes written
+            // over it leaves the video.
+            if (mode === 'area' || (el.fill && el.vid === undefined)) return true;
             const insideInner =
                 p.x > el.x + reach &&
                 p.x < el.x + el.w - reach &&

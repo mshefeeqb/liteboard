@@ -29,6 +29,11 @@ export interface Element {
     /** text, note: content and font size. */
     txt?: string;
     fs?: number;
+    /**
+     * rect only: the box is a video (see `video.ts`): `youtube:<id>` or
+     * `vimeo:<id>`. Never a URL.
+     */
+    vid?: string;
     /** Creation order: (z, id) sorts elements bottom to top. */
     z: number;
     /** Lamport clock of the last change. */

@@ -9,6 +9,7 @@ import {
 } from '../model/geometry';
 import { drawElement } from '../render/draw';
 import type { Element, Point, Rect } from '../types';
+import { playableVideoAt } from '../video';
 import type { Tool, ToolContext, ToolPointer } from './types';
 
 type Corner = 0 | 1 | 2 | 3; // top-left, top-right, bottom-right, bottom-left
@@ -175,6 +176,8 @@ export function selectTool(ctx: ToolContext): Tool {
         hover(p) {
             const corner = cornerAt(p);
             if (corner !== null) return CURSORS[corner];
+            // A click on the play button plays the video.
+            if (playableVideoAt(ctx.store.elements(), p, ctx.camera.zoom, ctx.px(5))) return 'pointer';
             return elementAt(p) ? 'move' : 'default';
         },
         doubleClick(p) {

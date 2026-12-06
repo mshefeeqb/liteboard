@@ -1,4 +1,5 @@
 import type { Element, ElementType } from '../types';
+import { storableVideoSrc } from '../video';
 import { ProtocolError, Reader, Writer } from './buffer';
 
 /**
@@ -6,6 +7,11 @@ import { ProtocolError, Reader, Writer } from './buffer';
  * so the server can merge stored records without decoding the rest.
  *
  *   id · v · by · type · flags · z · x · y · w · h · sw · colour · [optional…]
+ *
+ * New optional fields go at the end, with a new flag: a reader that predates
+ * them ignores both (each element is its own length-prefixed block), so old
+ * clients keep working. A video is a rect with VID set for this reason; a
+ * new element type would make old readers reject the whole board.
  *
  * Coordinates are tenths as zigzag varints; points are deltas, which are
  * almost always one byte each. A handwritten stroke is about 60–100 bytes.
@@ -19,11 +25,13 @@ const FILL = 4;
 const TXT = 8;
 const FS = 16;
 const DEL = 32;
+const VID = 64;
 
 const MAX_POINTS = 20_000;
 const MAX_TEXT = 10_000;
 
 const HEX = /^#[0-9a-f]{6}$/;
+const utf8 = new TextDecoder();
 
 function writeColor(w: Writer, c: string): void {
     const lower = c.toLowerCase();
@@ -51,6 +59,7 @@ export function writeElement(w: Writer, el: Element): void {
     if (el.txt !== undefined) flags |= TXT;
     if (el.fs !== undefined) flags |= FS;
     if (el.del) flags |= DEL;
+    if (el.vid !== undefined) flags |= VID;
 
     w.str(el.id).uint(el.v).str(el.by);
     w.byte(TYPES.indexOf(el.t)).byte(flags).uint(el.z);
@@ -76,6 +85,8 @@ export function writeElement(w: Writer, el: Element): void {
     if (el.fill !== undefined) writeColor(w, el.fill);
     if (el.txt !== undefined) w.str(el.txt);
     if (el.fs !== undefined) w.tenth(el.fs);
+    // Last, so readers that don't know it stop before it.
+    if (el.vid !== undefined) w.str(el.vid);
 }
 
 /** Encodes one element on its own (what the server stores per row). */
@@ -129,6 +140,12 @@ export function readElement(r: Reader): Element {
     if (flags & TXT) el.txt = r.str(MAX_TEXT * 4);
     if (flags & FS) el.fs = r.tenth();
     if (flags & DEL) el.del = 1;
+    if (flags & VID) {
+        // Read whatever length it has (the block bounds it); a malformed
+        // value is dropped rather than failing the element.
+        const vid = utf8.decode(r.bytes(r.uint()));
+        if (t === 'rect' && storableVideoSrc(vid)) el.vid = vid;
+    }
     return el;
 }
 

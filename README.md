@@ -89,6 +89,7 @@ component is marked `'use client'` for the Next.js app router.
 | `fontFamily` | system UI | Font for text. |
 | `maxPixelRatio` | `2` (`1.5` on ≤ 2 GB devices) | Caps canvas sharpness. `1.5` saves about 44% canvas memory on Retina screens. |
 | `keyboard` | `true` | Shortcuts while the board has focus. |
+| `video` | `{ content: true, thumbnails: true }` | Playing videos that come with the content; see [Videos](#videos). |
 
 ## Choosing features
 
@@ -189,7 +190,8 @@ wb.setTheme('dark'); wb.setReadOnly(true); wb.setFont(fontFamily);
 wb.setTools(['pen', 'eraser']); wb.setGestures({ pinchZoom: false });
 await wb.exportPNG({ background: '#fff', drawUnderlay: (ctx, region) => {...} });
 wb.exportSVG();
-wb.on('change' | 'camera' | 'tool' | 'style' | 'selection' | 'history' | 'load' | 'theme' | 'readOnly', fn);
+wb.openVideo(idOrContentKey); wb.closeVideo(); wb.playingVideo;
+wb.on('change' | 'camera' | 'tool' | 'style' | 'selection' | 'history' | 'load' | 'theme' | 'readOnly' | 'video', fn);
 wb.destroy();
 ```
 
@@ -225,6 +227,55 @@ sync.close();
 
 Run a relay locally with `npm run relay` (see [server/README.md](server/README.md)).
 
+### Videos
+
+The board plays videos that come with the content; it has no way to add
+one. Playback is not shared: each viewer presses play and watches their
+own copy.
+
+- **Content videos:** mark an element in your `underlay` with
+  `data-lb-video="<YouTube or Vimeo link>"` (watch, embed, short or
+  player links). A click or tap anywhere on it plays the video over that
+  box, unless something is drawn on top there. Boxes are measured once and
+  again when the underlay's size, children or `data-lb-video` change; if
+  your content shows or hides videos some other way (a class toggle with
+  no size change), keep them in separate elements or change the key. Render a placeholder
+  (for example `videoThumbnailUrl` and a play icon), not a frame: nothing
+  loads until someone presses play.
+- **Video boxes:** imported Excalidraw boards turn their YouTube and
+  Vimeo embeds into video boxes, which move, resize, undo and sync like
+  any shape. They play from their play button, or a double-click with
+  the select tool.
+- **Playing:** with the select or hand tool (any tool on a read-only
+  board). Drawing tools draw over videos. Escape or the × above the
+  player closes it.
+- **Cheap until played:** video boxes draw a placeholder (a YouTube
+  thumbnail when `thumbnails` is on, fetched only while the box is on
+  screen). One player at a time is mounted, on press; it follows pans
+  and zooms with a CSS transform and is removed when closed, when its
+  video is deleted or leaves the content, when it is scrolled a screen
+  away, or when the board switches or is destroyed.
+- **Safe by construction:** a video box stores `youtube:<id>` or
+  `vimeo:<id>`, never a URL, and content links are parsed the same way.
+  Player URLs are built from the parsed id on `www.youtube-nocookie.com`
+  and `player.vimeo.com`, in a sandboxed frame (`VIDEO_SANDBOX`). Allow
+  those two in your CSP `frame-src`, and `i.ytimg.com` in `img-src` for
+  thumbnails.
+- **Older clients:** a video box is a `rect` with a `vid` field, so boards
+  with videos still open on earlier versions, which show a dark box. If
+  such a client moves or restyles that box, its version (without `vid`)
+  wins and the video becomes a plain box: update every client together.
+
+```tsx
+<Whiteboard
+    underlay={
+        <div data-lb-video="https://www.youtube.com/embed/dQw4w9WgXcQ" style={{ width: 854, height: 480 }}>
+            <img src={thumbnail} alt="" />
+        </div>
+    }
+/>
+```
+
 ### Importing Excalidraw boards
 
 ```ts
@@ -232,8 +283,9 @@ import { fromExcalidraw } from 'liteboard/excalidraw';
 wb.load(boardId, fromExcalidraw(excalidrawJson));
 ```
 
-This converts pen strokes, lines, arrows, rectangles, ellipses, diamonds and
-text. Rotation and images are not carried over.
+This converts pen strokes, lines, arrows, rectangles, ellipses, diamonds,
+text and embedded YouTube or Vimeo videos. Rotation and images are not
+carried over.
 
 ## Input
 
