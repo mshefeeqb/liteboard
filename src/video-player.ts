@@ -121,9 +121,9 @@ export class VideoPlayer {
         const allow = embedAllow(src);
         if (allow) frame.setAttribute('allow', allow);
         if (allow.includes('fullscreen')) frame.setAttribute('allowfullscreen', '');
-        // Only the board's origin, never its path; YouTube refuses to play
-        // without the origin.
-        frame.referrerPolicy = 'strict-origin';
+        // YouTube refuses to play without the board's origin, so videos get
+        // that (never the path); other sites get no referrer at all.
+        frame.referrerPolicy = isVideoKind(src) ? 'strict-origin' : 'no-referrer';
         frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#fff;';
         if (isVideoKind(src)) frame.style.background = '#000';
         wrap.appendChild(frame);

@@ -17,7 +17,10 @@ import { fromExcalidraw } from '../src/excalidraw';
 import { decodeScene, encodeScene } from '../src/model/codec';
 import { History } from '../src/model/history';
 import { Store } from '../src/model/store';
-import { decodeElementBinary, encodeElementBinary } from '../src/protocol/element';
+import {
+    decodeElementBinary,
+    encodeElementBinary,
+} from '../src/protocol/element';
 import { embedTool, EMBED_TAP_SIZE } from '../src/tools/embed';
 import type { ToolContext, ToolPointer } from '../src/tools/types';
 import type { Element } from '../src/types';
@@ -48,26 +51,56 @@ const PUB = '2PACX-1vRabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ_-klmnop';
 describe('checkEmbedLink: the trusted list', () => {
     it.each([
         // Videos, as before.
-        ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90', 'youtube:dQw4w9WgXcQ:90'],
+        [
+            'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90',
+            'youtube:dQw4w9WgXcQ:90',
+        ],
         ['https://vimeo.com/76979871', 'vimeo:76979871'],
         // Google: share, edit, view, preview and published links.
-        [`https://docs.google.com/document/d/${DOC}/edit?usp=sharing`, `gdoc:${DOC}`],
+        [
+            `https://docs.google.com/document/d/${DOC}/edit?usp=sharing`,
+            `gdoc:${DOC}`,
+        ],
         [`https://docs.google.com/document/d/e/${PUB}/pub`, `gdoc:${PUB}:pub`],
-        [`https://docs.google.com/presentation/d/${DOC}/edit#slide=id.p`, `gslides:${DOC}`],
-        [`https://docs.google.com/presentation/d/e/${PUB}/embed?start=false`, `gslides:${PUB}:pub`],
-        [`https://docs.google.com/u/1/presentation/d/${DOC}/preview`, `gslides:${DOC}`],
-        [`https://docs.google.com/a/school.example/spreadsheets/d/${DOC}/edit`, `gsheet:${DOC}`],
-        [`https://docs.google.com/spreadsheets/d/e/${PUB}/pubhtml`, `gsheet:${PUB}:pub`],
-        [`https://docs.google.com/forms/d/e/${PUB}/viewform?usp=sf_link`, `gform:${PUB}:pub`],
+        [
+            `https://docs.google.com/presentation/d/${DOC}/edit#slide=id.p`,
+            `gslides:${DOC}`,
+        ],
+        [
+            `https://docs.google.com/presentation/d/e/${PUB}/embed?start=false`,
+            `gslides:${PUB}:pub`,
+        ],
+        [
+            `https://docs.google.com/u/1/presentation/d/${DOC}/preview`,
+            `gslides:${DOC}`,
+        ],
+        [
+            `https://docs.google.com/a/school.example/spreadsheets/d/${DOC}/edit`,
+            `gsheet:${DOC}`,
+        ],
+        [
+            `https://docs.google.com/spreadsheets/d/e/${PUB}/pubhtml`,
+            `gsheet:${PUB}:pub`,
+        ],
+        [
+            `https://docs.google.com/forms/d/e/${PUB}/viewform?usp=sf_link`,
+            `gform:${PUB}:pub`,
+        ],
         [`https://docs.google.com/forms/d/${DOC}/edit`, `gform:${DOC}`],
-        [`https://drive.google.com/file/d/${DOC}/view?usp=drive_link`, `gdrive:${DOC}`],
+        [
+            `https://drive.google.com/file/d/${DOC}/view?usp=drive_link`,
+            `gdrive:${DOC}`,
+        ],
         [`https://drive.google.com/open?id=${DOC}`, `gdrive:${DOC}`],
         [`docs.google.com/file/d/${DOC}/edit`, `gdrive:${DOC}`],
         // Maths and science.
         ['https://www.desmos.com/calculator/zukjgk9iry', 'desmos:zukjgk9iry'],
         ['desmos.com/calculator/zukjgk9iry?lang=en', 'desmos:zukjgk9iry'],
         ['https://www.geogebra.org/m/jqqgy3vy', 'geogebra:jqqgy3vy'],
-        ['https://www.geogebra.org/material/iframe/id/jqqgy3vy/width/800', 'geogebra:jqqgy3vy'],
+        [
+            'https://www.geogebra.org/material/iframe/id/jqqgy3vy/width/800',
+            'geogebra:jqqgy3vy',
+        ],
         ['https://geogebra.org/calculator/AbC123xy', 'geogebra:AbC123xy'],
         [
             'https://phet.colorado.edu/sims/html/balancing-act/latest/balancing-act_en.html',
@@ -77,15 +110,33 @@ describe('checkEmbedLink: the trusted list', () => {
             'https://phet.colorado.edu/sims/html/build-an-atom/1.8.4/build-an-atom_pt_BR.html',
             'phet:build-an-atom:pt_BR',
         ],
-        ['https://phet.colorado.edu/en/simulations/projectile-motion', 'phet:projectile-motion:en'],
+        [
+            'https://phet.colorado.edu/en/simulations/projectile-motion',
+            'phet:projectile-motion:en',
+        ],
         // Wikipedia: desktop and mobile, any language, titles re-encoded.
-        ['https://en.wikipedia.org/wiki/Photosynthesis', 'wikipedia:en:Photosynthesis'],
-        ['https://en.m.wikipedia.org/wiki/Pythagorean_theorem#Proofs', 'wikipedia:en:Pythagorean_theorem'],
-        ['https://hi.wikipedia.org/wiki/%E0%A4%AD%E0%A4%BE%E0%A4%B0%E0%A4%A4', 'wikipedia:hi:%E0%A4%AD%E0%A4%BE%E0%A4%B0%E0%A4%A4'],
-        ['https://en.wikipedia.org/wiki/Help:Contents', 'wikipedia:en:Help%3AContents'],
+        [
+            'https://en.wikipedia.org/wiki/Photosynthesis',
+            'wikipedia:en:Photosynthesis',
+        ],
+        [
+            'https://en.m.wikipedia.org/wiki/Pythagorean_theorem#Proofs',
+            'wikipedia:en:Pythagorean_theorem',
+        ],
+        [
+            'https://hi.wikipedia.org/wiki/%E0%A4%AD%E0%A4%BE%E0%A4%B0%E0%A4%A4',
+            'wikipedia:hi:%E0%A4%AD%E0%A4%BE%E0%A4%B0%E0%A4%A4',
+        ],
+        [
+            'https://en.wikipedia.org/wiki/Mission:_Impossible/Music',
+            'wikipedia:en:Mission%3A_Impossible/Music',
+        ],
         ['https://en.wikipedia.org/wiki/AC/DC', 'wikipedia:en:AC/DC'],
         ['https://simple.wikipedia.org/wiki/Moon', 'wikipedia:simple:Moon'],
-        ['https://zh-min-nan.wikipedia.org/wiki/Tâi-oân', 'wikipedia:zh-min-nan:T%C3%A2i-o%C3%A2n'],
+        [
+            'https://zh-min-nan.wikipedia.org/wiki/Tâi-oân',
+            'wikipedia:zh-min-nan:T%C3%A2i-o%C3%A2n',
+        ],
     ])('%s', (link, vid) => {
         expect(checkEmbedLink(link)).toEqual({ vid });
         expect(parseEmbedUrl(link)).toBe(vid);
@@ -147,6 +198,16 @@ describe('checkEmbedLink: the trusted list', () => {
         'https://en.wikipedia.org/wiki/%2E%2E',
         'https://en.wikipedia.org/wiki/Tab%09here',
         'https://www.youtube.com/playlist?list=PL123',
+        // Not articles: other namespaces, service subdomains, bidi tricks.
+        'https://en.wikipedia.org/wiki/Special:UserLogout',
+        'https://en.wikipedia.org/wiki/Help:Contents',
+        'https://en.wikipedia.org/wiki/User:Someone',
+        'https://api.wikipedia.org/wiki/Moon',
+        'https://en.wikipedia.org/wiki/Moon%E2%80%AEnoom',
+        // PhET catalogue pages, not simulations.
+        'https://phet.colorado.edu/en/simulations/filter?subjects=physics',
+        'https://phet.colorado.edu/en/simulations/category/math',
+        'https://phet.colorado.edu/en/simulations/projectile-motion/extra',
     ])('refuses %s with a message', (link) => {
         const r = checkEmbedLink(link);
         expect(r).toHaveProperty('error');
@@ -154,11 +215,25 @@ describe('checkEmbedLink: the trusted list', () => {
         expect(parseEmbedUrl(link)).toBeNull();
     });
 
+    it('says when a Wikipedia title is too long to store, instead of calling it a bad link', () => {
+        const title = encodeURIComponent('മലയാളം'.repeat(12));
+        const r = checkEmbedLink(`https://ml.wikipedia.org/wiki/${title}`);
+        expect(r).toEqual({ error: expect.stringContaining('too long') });
+        // A long but storable one is fine.
+        expect(
+            checkEmbedLink(
+                `https://ml.wikipedia.org/wiki/${encodeURIComponent('മലയാളം'.repeat(4))}`,
+            ),
+        ).toHaveProperty('vid');
+    });
+
     it('names the trusted sites when a link is from another site', () => {
         expect(checkEmbedLink('https://example.com')).toEqual({
             error: expect.stringContaining('Google Docs'),
         });
-        expect(checkEmbedLink('javascript:alert(1)')).toEqual({ error: expect.stringContaining('https://') });
+        expect(checkEmbedLink('javascript:alert(1)')).toEqual({
+            error: expect.stringContaining('https://'),
+        });
     });
 });
 
@@ -179,6 +254,8 @@ describe('stored embed sources', () => {
         'wikipedia:www:Moon',
         'wikipedia:en:Moon#x',
         'wikipedia:en:Moon%20Landing', // not canonical: spaces are stored as _
+        'wikipedia:en:Special%3AUserLogout',
+        'wikipedia:api:Moon',
         'wikipedia:en:..',
         'wikipedia:en:a/../b',
         'wikipedia:EN:Moon',
@@ -194,20 +271,44 @@ describe('stored embed sources', () => {
 
     it('builds frame URLs only from parsed ids, on one fixed host per kind', () => {
         const cases: [string, string][] = [
-            [`gdoc:${DOC}`, `https://docs.google.com/document/d/${DOC}/preview`],
-            [`gdoc:${PUB}:pub`, `https://docs.google.com/document/d/e/${PUB}/pub?embedded=true`],
-            [`gslides:${DOC}`, `https://docs.google.com/presentation/d/${DOC}/preview`],
-            [`gslides:${PUB}:pub`, `https://docs.google.com/presentation/d/e/${PUB}/embed`],
-            [`gsheet:${DOC}`, `https://docs.google.com/spreadsheets/d/${DOC}/preview`],
-            [`gform:${PUB}:pub`, `https://docs.google.com/forms/d/e/${PUB}/viewform?embedded=true`],
+            [
+                `gdoc:${DOC}`,
+                `https://docs.google.com/document/d/${DOC}/preview`,
+            ],
+            [
+                `gdoc:${PUB}:pub`,
+                `https://docs.google.com/document/d/e/${PUB}/pub?embedded=true`,
+            ],
+            [
+                `gslides:${DOC}`,
+                `https://docs.google.com/presentation/d/${DOC}/preview`,
+            ],
+            [
+                `gslides:${PUB}:pub`,
+                `https://docs.google.com/presentation/d/e/${PUB}/embed`,
+            ],
+            [
+                `gsheet:${DOC}`,
+                `https://docs.google.com/spreadsheets/d/${DOC}/preview`,
+            ],
+            [
+                `gform:${PUB}:pub`,
+                `https://docs.google.com/forms/d/e/${PUB}/viewform?embedded=true`,
+            ],
             [`gdrive:${DOC}`, `https://drive.google.com/file/d/${DOC}/preview`],
-            ['desmos:zukjgk9iry', 'https://www.desmos.com/calculator/zukjgk9iry?embed'],
-            ['geogebra:jqqgy3vy', 'https://www.geogebra.org/material/iframe/id/jqqgy3vy'],
+            [
+                'desmos:zukjgk9iry',
+                'https://www.desmos.com/calculator/zukjgk9iry?embed',
+            ],
+            [
+                'geogebra:jqqgy3vy',
+                'https://www.geogebra.org/material/iframe/id/jqqgy3vy',
+            ],
             [
                 'phet:balancing-act:en',
                 'https://phet.colorado.edu/sims/html/balancing-act/latest/balancing-act_en.html',
             ],
-            ['wikipedia:en:Help%3AContents', 'https://en.wikipedia.org/wiki/Help%3AContents'],
+            ['wikipedia:en:AC/DC', 'https://en.wikipedia.org/wiki/AC/DC'],
         ];
         for (const [vid, url] of cases) {
             const src = parseEmbedSrc(vid)!;
@@ -216,25 +317,47 @@ describe('stored embed sources', () => {
             // The frame stays on a host the CSP list names.
             expect(
                 EMBED_FRAME_ORIGINS.some((o) =>
-                    o.includes('*') ? u.hostname.endsWith(o.replace('https://*', '')) : o === u.origin,
+                    o.includes('*')
+                        ? u.hostname.endsWith(o.replace('https://*', ''))
+                        : o === u.origin,
                 ),
             ).toBe(true);
             expect(new URL(embedOpenUrl(src)).protocol).toBe('https:');
             expect(embedLabel(src).length).toBeGreaterThan(0);
         }
-        expect(embedDetail(parseEmbedSrc('wikipedia:en:Pythagorean_theorem')!)).toBe('Pythagorean theorem');
-        expect(embedDetail(parseEmbedSrc('phet:balancing-act:en')!)).toBe('Balancing Act');
+        expect(
+            embedDetail(parseEmbedSrc('wikipedia:en:Pythagorean_theorem')!),
+        ).toBe('Pythagorean theorem');
+        expect(embedDetail(parseEmbedSrc('phet:balancing-act:en')!)).toBe(
+            'Balancing Act',
+        );
     });
 
     it('gives each kind the smallest sandbox it needs', () => {
-        const sandbox = (vid: string) => embedSandbox(parseEmbedSrc(vid)!).split(' ');
-        expect(embedSandbox(parseEmbedSrc('youtube:dQw4w9WgXcQ')!)).toBe(VIDEO_SANDBOX);
-        for (const vid of ['desmos:zukjgk9iry', 'geogebra:jqqgy3vy', 'phet:a:en', 'wikipedia:en:Moon']) {
-            expect(sandbox(vid).sort()).toEqual(['allow-same-origin', 'allow-scripts']);
+        const sandbox = (vid: string) =>
+            embedSandbox(parseEmbedSrc(vid)!).split(' ');
+        expect(embedSandbox(parseEmbedSrc('youtube:dQw4w9WgXcQ')!)).toBe(
+            VIDEO_SANDBOX,
+        );
+        for (const vid of [
+            'desmos:zukjgk9iry',
+            'geogebra:jqqgy3vy',
+            'phet:a:en',
+            'wikipedia:en:Moon',
+        ]) {
+            expect(sandbox(vid).sort()).toEqual([
+                'allow-same-origin',
+                'allow-scripts',
+            ]);
         }
         expect(sandbox(`gform:${PUB}:pub`)).toContain('allow-forms');
         expect(sandbox(`gdoc:${DOC}`)).not.toContain('allow-forms');
-        for (const vid of [`gdoc:${DOC}`, `gform:${PUB}:pub`, 'desmos:zukjgk9iry', 'youtube:dQw4w9WgXcQ']) {
+        for (const vid of [
+            `gdoc:${DOC}`,
+            `gform:${PUB}:pub`,
+            'desmos:zukjgk9iry',
+            'youtube:dQw4w9WgXcQ',
+        ]) {
             const s = sandbox(vid);
             expect(s).not.toContain('allow-top-navigation');
             expect(s).not.toContain('allow-top-navigation-by-user-activation');
@@ -258,7 +381,9 @@ describe('embeds in storage, on the wire and on older clients', () => {
     it('round-trips through JSON scenes and the binary format', () => {
         for (const vid of vids) {
             const el = box(vid);
-            expect(decodeScene(JSON.parse(JSON.stringify(encodeScene([el]))))).toEqual([el]);
+            expect(
+                decodeScene(JSON.parse(JSON.stringify(encodeScene([el])))),
+            ).toEqual([el]);
             expect(decodeElementBinary(encodeElementBinary(el))).toEqual(el);
         }
     });
@@ -281,20 +406,48 @@ describe('embeds in storage, on the wire and on older clients', () => {
     it('keeps a newer client’s unknown kind when this client edits the box', () => {
         const el = box('futurekind:abc123');
         expect(parseEmbedSrc(el.vid)).toBeNull();
-        const moved = decodeElementBinary(encodeElementBinary({ ...el, x: 99 }));
+        const moved = decodeElementBinary(
+            encodeElementBinary({ ...el, x: 99 }),
+        );
         expect(moved.vid).toBe('futurekind:abc123');
     });
 });
 
 describe('importing and exporting embeds', () => {
     it('turns Excalidraw embeds on the trusted list into embed boxes and drops the rest', () => {
-        const base = { x: 0, y: 0, width: 400, height: 300, strokeColor: '#000' };
+        const base = {
+            x: 0,
+            y: 0,
+            width: 400,
+            height: 300,
+            strokeColor: '#000',
+        };
         const scene = fromExcalidraw({
             elements: [
-                { ...base, id: 'a', type: 'embeddable', link: `https://docs.google.com/presentation/d/${DOC}/edit` },
-                { ...base, id: 'b', type: 'embeddable', link: 'https://www.desmos.com/calculator/zukjgk9iry' },
-                { ...base, id: 'c', type: 'embeddable', link: 'https://example.com/' },
-                { ...base, id: 'd', type: 'iframe', link: 'javascript:alert(1)' },
+                {
+                    ...base,
+                    id: 'a',
+                    type: 'embeddable',
+                    link: `https://docs.google.com/presentation/d/${DOC}/edit`,
+                },
+                {
+                    ...base,
+                    id: 'b',
+                    type: 'embeddable',
+                    link: 'https://www.desmos.com/calculator/zukjgk9iry',
+                },
+                {
+                    ...base,
+                    id: 'c',
+                    type: 'embeddable',
+                    link: 'https://example.com/',
+                },
+                {
+                    ...base,
+                    id: 'd',
+                    type: 'iframe',
+                    link: 'javascript:alert(1)',
+                },
             ],
         });
         const els = decodeScene(scene);
@@ -305,7 +458,10 @@ describe('importing and exporting embeds', () => {
     });
 
     it('exports a placeholder, never a frame or a link', () => {
-        const svg = exportSVG([box(`gdoc:${DOC}`), box('wikipedia:en:Moon', { id: 'e2', x: 600 })]);
+        const svg = exportSVG([
+            box(`gdoc:${DOC}`),
+            box('wikipedia:en:Moon', { id: 'e2', x: 600 }),
+        ]);
         expect(svg).not.toContain('iframe');
         expect(svg).not.toContain('google');
         expect(svg).not.toContain('wikipedia');
@@ -337,7 +493,10 @@ describe('embed tool', () => {
             emitLive() {},
             px: (n) => n / zoom,
         };
-        const asks: { box: { x: number; y: number; w: number; h: number }; done: () => void }[] = [];
+        const asks: {
+            box: { x: number; y: number; w: number; h: number };
+            done: () => void;
+        }[] = [];
         const tool = embedTool(ctx, (b, done) => asks.push({ box: b, done }));
         const at = (x: number, y: number): ToolPointer => ({
             x,
@@ -356,7 +515,9 @@ describe('embed tool', () => {
         tool.down(at(100, 100));
         tool.move(at(300, 250));
         tool.up(at(400, 280));
-        expect(asks.map((a) => a.box)).toEqual([{ x: 100, y: 100, w: 300, h: 180 }]);
+        expect(asks.map((a) => a.box)).toEqual([
+            { x: 100, y: 100, w: 300, h: 180 },
+        ]);
         expect(store.elements()).toEqual([]);
     });
 

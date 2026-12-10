@@ -1,4 +1,10 @@
-import { formatVideoSrc, MAX_VIDEO_SRC, parseVideoSrc, parseVideoUrl, type VideoSource } from './video';
+import {
+    formatVideoSrc,
+    MAX_VIDEO_SRC,
+    parseVideoSrc,
+    parseVideoUrl,
+    type VideoSource,
+} from './video';
 
 /**
  * Web embeds: a box on the board that shows a page from a short, fixed list
@@ -58,9 +64,36 @@ const DESMOS_ID = /^[a-z0-9]{6,32}$/;
 const GEOGEBRA_ID = /^[A-Za-z0-9]{4,16}$/;
 const PHET_SIM = /^[a-z0-9]+(?:-[a-z0-9]+){0,8}$/;
 const PHET_LOCALE = /^(?:[a-z]{2,3}(?:_[A-Z]{2})?|all)$/;
-const WIKI_LANG = /^(?!www$)(?:[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}|simple)$/;
+/** Language wikis; not www, api or other service subdomains. */
+const WIKI_LANG =
+    /^(?!(?:www|api|m)$)(?:[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}|simple)$/;
+/** MediaWiki namespaces (English and canonical names), lower case. */
+const WIKI_NAMESPACES = new Set([
+    'special',
+    'media',
+    'user',
+    'talk',
+    'wikipedia',
+    'wp',
+    'project',
+    'file',
+    'image',
+    'mediawiki',
+    'template',
+    'help',
+    'category',
+    'portal',
+    'draft',
+    'module',
+    'timedtext',
+    'gadget',
+    'gadget_definition',
+    'topic',
+    'book',
+    'education_program',
+]);
 /** What `encodeURIComponent` leaves, plus `%` and `/` (subpages). */
-const WIKI_TITLE = /^[A-Za-z0-9%_.!~*'()/-]{1,400}$/;
+const WIKI_TITLE = /^[A-Za-z0-9%_.!~*'()/-]+$/; // length: MAX_VIDEO_SRC
 
 const GOOGLE_KINDS: Record<string, GoogleKind> = {
     document: 'gdoc',
@@ -76,7 +109,12 @@ const GOOGLE_PATHS: Record<GoogleKind, string> = {
 };
 
 function isGoogle(kind: string): kind is GoogleKind {
-    return kind === 'gdoc' || kind === 'gslides' || kind === 'gsheet' || kind === 'gform';
+    return (
+        kind === 'gdoc' ||
+        kind === 'gslides' ||
+        kind === 'gsheet' ||
+        kind === 'gform'
+    );
 }
 
 /** A Wikipedia title as stored: decoded, spaces as `_`, re-encoded. Null if unusable. */
@@ -88,11 +126,21 @@ function wikiTitle(raw: string): string | null {
         return null;
     }
     title = title.replace(/ /g, '_').replace(/^_+|_+$/g, '');
-    if (!title || /[\x00-\x1f\x7f]/.test(title)) return null;
+    // Control and bidi characters (which could disguise the label).
+    if (
+        !title ||
+        /[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(title)
+    )
+        return null;
+    // Articles only: not Special:, User:, Talk: or other namespace pages
+    // (article titles may still have a colon: "Mission: Impossible").
+    const ns = /^([^:/]+):/.exec(title)?.[1].toLowerCase();
+    if (ns && (WIKI_NAMESPACES.has(ns) || ns.endsWith('_talk'))) return null;
     // Subpages keep their `/` (encoded slashes are refused by the servers),
     // but no segment may be `.` or `..`, which would leave /wiki/.
     const segments = title.split('/');
-    if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) return null;
+    if (segments.some((seg) => seg === '' || seg === '.' || seg === '..'))
+        return null;
     const encoded = segments.map(encodeURIComponent).join('/');
     return WIKI_TITLE.test(encoded) ? encoded : null;
 }
@@ -115,16 +163,23 @@ export function parseEmbedSrc(vid: unknown): EmbedSource | null {
     }
     if (kind === 'gdrive' || kind === 'desmos' || kind === 'geogebra') {
         if (b !== undefined) return null;
-        const re = kind === 'gdrive' ? GOOGLE_ID : kind === 'desmos' ? DESMOS_ID : GEOGEBRA_ID;
+        const re =
+            kind === 'gdrive'
+                ? GOOGLE_ID
+                : kind === 'desmos'
+                  ? DESMOS_ID
+                  : GEOGEBRA_ID;
         return re.test(a ?? '') ? { kind, id: a } : null;
     }
     if (kind === 'phet') {
         if (a === undefined || b === undefined) return null;
-        if (a.length > 64 || !PHET_SIM.test(a) || !PHET_LOCALE.test(b)) return null;
+        if (a.length > 64 || !PHET_SIM.test(a) || !PHET_LOCALE.test(b))
+            return null;
         return { kind, sim: a, locale: b };
     }
     if (kind === 'wikipedia') {
-        if (a === undefined || b === undefined || !WIKI_LANG.test(a)) return null;
+        if (a === undefined || b === undefined || !WIKI_LANG.test(a))
+            return null;
         // Only the canonical encoding: anything else would be a second
         // spelling of the same page, or a path the check above didn't see.
         return wikiTitle(b) === b ? { kind, lang: a, title: b } : null;
@@ -168,11 +223,14 @@ export function checkEmbedLink(text: string): EmbedLinkResult {
     if (raw.length > 2048 || /\s/.test(raw)) return { error: NOT_A_LINK };
     let url: URL;
     try {
-        url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
+        url = new URL(
+            /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`,
+        );
     } catch {
         return { error: NOT_A_LINK };
     }
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return { error: NOT_A_LINK };
+    if (url.protocol !== 'https:' && url.protocol !== 'http:')
+        return { error: NOT_A_LINK };
     // user:pass@host and ports: never part of a real share link, and the
     // classic way to make a link look like it is on another site.
     if (url.username || url.password || url.port) return { error: NOT_TRUSTED };
@@ -183,18 +241,35 @@ export function checkEmbedLink(text: string): EmbedLinkResult {
     const video = parseVideoUrl(raw);
     if (video) return { vid: video };
     const bare = host.replace(/^(www|m|music)\./, '');
-    if (['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'vimeo.com', 'player.vimeo.com'].includes(bare)) {
-        return { error: 'Use the link of a single video (playlists and channels can’t be embedded).' };
+    if (
+        [
+            'youtube.com',
+            'youtube-nocookie.com',
+            'youtu.be',
+            'vimeo.com',
+            'player.vimeo.com',
+        ].includes(bare)
+    ) {
+        return {
+            error: 'Use the link of a single video (playlists and channels can’t be embedded).',
+        };
     }
 
     if (host === 'docs.google.com' || host === 'drive.google.com') {
         return googleLink(host, parts, q);
     }
     if (host === 'www.desmos.com' || host === 'desmos.com') {
-        if (parts[0] === 'calculator' && parts[1] && DESMOS_ID.test(parts[1]) && !parts[2]) {
+        if (
+            parts[0] === 'calculator' &&
+            parts[1] &&
+            DESMOS_ID.test(parts[1]) &&
+            !parts[2]
+        ) {
             return { vid: `desmos:${parts[1]}` };
         }
-        return { error: 'Use a saved Desmos graph link (desmos.com/calculator/…). Press Share in Desmos to get one.' };
+        return {
+            error: 'Use a saved Desmos graph link (desmos.com/calculator/…). Press Share in Desmos to get one.',
+        };
     }
     if (host === 'www.geogebra.org' || host === 'geogebra.org') {
         const id = geogebraId(parts);
@@ -204,7 +279,9 @@ export function checkEmbedLink(text: string): EmbedLinkResult {
     if (host === 'phet.colorado.edu') {
         const vid = phetLink(parts);
         if (vid) return { vid };
-        return { error: 'Use the link of an HTML5 PhET simulation (phet.colorado.edu/sims/html/…).' };
+        return {
+            error: 'Use the link of an HTML5 PhET simulation (phet.colorado.edu/sims/html/…).',
+        };
     }
     const wiki = /^([a-z0-9-]+)(?:\.m)?\.wikipedia\.org$/.exec(host);
     if (wiki) {
@@ -214,9 +291,14 @@ export function checkEmbedLink(text: string): EmbedLinkResult {
             if (title) {
                 const vid = `wikipedia:${lang}:${title}`;
                 if (vid.length <= MAX_VIDEO_SRC) return { vid };
+                return {
+                    error: 'This article’s title is too long to embed. Try the English article, or open it in a new tab.',
+                };
             }
         }
-        return { error: 'Use the link of a Wikipedia article (…wikipedia.org/wiki/…).' };
+        return {
+            error: 'Use the link of a Wikipedia article (…wikipedia.org/wiki/…).',
+        };
     }
     return { error: NOT_TRUSTED };
 }
@@ -227,7 +309,11 @@ export function parseEmbedUrl(text: string): string | null {
     return 'vid' in r ? r.vid : null;
 }
 
-function googleLink(host: string, parts: string[], q: URLSearchParams): EmbedLinkResult {
+function googleLink(
+    host: string,
+    parts: string[],
+    q: URLSearchParams,
+): EmbedLinkResult {
     const fail = {
         error: 'Use the file’s share link from Google (Share → Copy link). Folders can’t be embedded.',
     };
@@ -240,7 +326,8 @@ function googleLink(host: string, parts: string[], q: URLSearchParams): EmbedLin
     }
     if (host === 'drive.google.com') {
         const id = q.get('id');
-        if ((p[0] === 'open' || p[0] === 'uc') && id && GOOGLE_ID.test(id)) return { vid: `gdrive:${id}` };
+        if ((p[0] === 'open' || p[0] === 'uc') && id && GOOGLE_ID.test(id))
+            return { vid: `gdrive:${id}` };
         return fail;
     }
     const kind = GOOGLE_KINDS[p[0]];
@@ -254,9 +341,23 @@ function googleLink(host: string, parts: string[], q: URLSearchParams): EmbedLin
 function geogebraId(parts: string[]): string | null {
     let id: string | undefined;
     if (parts[0] === 'm') id = parts[1];
-    else if (parts[0] === 'material' && (parts[1] === 'iframe' || parts[1] === 'show') && parts[2] === 'id') {
+    else if (
+        parts[0] === 'material' &&
+        (parts[1] === 'iframe' || parts[1] === 'show') &&
+        parts[2] === 'id'
+    ) {
         id = parts[3];
-    } else if (['calculator', 'graphing', 'geometry', '3d', 'classic', 'cas', 'scientific'].includes(parts[0])) {
+    } else if (
+        [
+            'calculator',
+            'graphing',
+            'geometry',
+            '3d',
+            'classic',
+            'cas',
+            'scientific',
+        ].includes(parts[0])
+    ) {
         id = parts[1];
     }
     return id && GEOGEBRA_ID.test(id) ? id : null;
@@ -267,17 +368,27 @@ function phetLink(parts: string[]): string | null {
     if (parts[0] === 'sims' && parts[1] === 'html') {
         const sim = parts[2];
         const file = parts[4] ?? '';
-        if (!sim || sim.length > 64 || !PHET_SIM.test(sim) || parts.length !== 5) return null;
+        if (
+            !sim ||
+            sim.length > 64 ||
+            !PHET_SIM.test(sim) ||
+            parts.length !== 5
+        )
+            return null;
         if (!file.startsWith(`${sim}_`) || !file.endsWith('.html')) return null;
         const locale = file.slice(sim.length + 1, -5);
         return PHET_LOCALE.test(locale) ? `phet:${sim}:${locale}` : null;
     }
     // The simulation's page: /<locale>/simulations/<sim>
     const i = parts.indexOf('simulations');
-    if (i >= 0 && i <= 1 && parts[i + 1]) {
+    if (i >= 0 && i <= 1 && parts.length === i + 2) {
         const sim = parts[i + 1];
+        // The catalogue's own pages, not simulations.
+        if (['filter', 'category', 'browse', 'search'].includes(sim))
+            return null;
         const locale = i === 1 && PHET_LOCALE.test(parts[0]) ? parts[0] : 'en';
-        if (sim.length <= 64 && PHET_SIM.test(sim)) return `phet:${sim}:${locale}`;
+        if (sim.length <= 64 && PHET_SIM.test(sim))
+            return `phet:${sim}:${locale}`;
     }
     return null;
 }
@@ -384,7 +495,9 @@ export function embedDetail(s: EmbedSource): string {
             return title.replace(/_/g, ' ');
         }
         case 'phet':
-            return s.sim.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+            return s.sim
+                .replace(/-/g, ' ')
+                .replace(/\b[a-z]/g, (c) => c.toUpperCase());
         case 'youtube':
             return 'youtube.com';
         case 'vimeo':
@@ -430,8 +543,14 @@ export function embedSandbox(s: EmbedSource): string {
 
 /** The frame's `allow` (permissions policy). */
 export function embedAllow(s: EmbedSource): string {
-    if (isVideoKind(s)) return 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    if (s.kind === 'gslides' || s.kind === 'gdrive' || s.kind === 'geogebra' || s.kind === 'phet') {
+    if (isVideoKind(s))
+        return 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    if (
+        s.kind === 'gslides' ||
+        s.kind === 'gdrive' ||
+        s.kind === 'geogebra' ||
+        s.kind === 'phet'
+    ) {
         return 'fullscreen';
     }
     return '';
