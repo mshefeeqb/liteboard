@@ -1,5 +1,5 @@
-export { createWhiteboard, Whiteboard, ALL_TOOLS } from './whiteboard';
-export type { WhiteboardOptions, WhiteboardEvents, Gestures } from './whiteboard';
+export { createWhiteboard, Whiteboard, ALL_TOOLS, DEFAULT_TOOLS } from './whiteboard';
+export type { WhiteboardOptions, WhiteboardEvents, Gestures, EmbedLabels } from './whiteboard';
 export { exportPNG, exportSVG } from './export';
 export type { ExportOptions } from './export';
 export { encodeScene, decodeScene, encodeElement, decodeElement } from './model/codec';
@@ -18,6 +18,20 @@ export {
     MAX_VIDEO_SRC,
 } from './video';
 export type { VideoSource } from './video';
+export {
+    checkEmbedLink,
+    embedAllow,
+    embedLabel,
+    embedOpenUrl,
+    embedSandbox,
+    embedUrl,
+    EMBED_FRAME_ORIGINS,
+    EMBED_SITES,
+    formatEmbedSrc,
+    parseEmbedSrc,
+    parseEmbedUrl,
+} from './embed';
+export type { EmbedKind, EmbedLinkResult, EmbedSource } from './embed';
 export { VIDEO_SANDBOX } from './video-player';
 export type { VideoOptions } from './video-player';
 export type { PeerInfo } from './live';
