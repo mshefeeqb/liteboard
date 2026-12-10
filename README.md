@@ -79,7 +79,7 @@ component is marked `'use client'` for the Next.js app router.
 | `scene` | — | Board to show (`getScene()` output). |
 | `theme` | `'light'` | `'light'` or `'dark'`. Black ink is drawn light on dark boards. |
 | `readOnly` | `false` | Only pan and the laser pointer remain. |
-| `tools` | all | Any of `select hand pen line arrow rect ellipse text note eraser laser`, in toolbar order. |
+| `tools` | all but `embed` | Any of `select hand pen line arrow rect ellipse text note eraser laser embed`, in toolbar order. `embed` is opt-in: see [Web embeds](#web-embeds). |
 | `tool` | `'pen'` | Starting tool. |
 | `style` | `{ color: '#1e1e1e', strokeWidth: 2, fontSize: 20, fontFamily: 'hand', textAlign: 'left', noteColor: '#ffec99' }` | Starting style. |
 | `penResetsWidth` | `false` | Choosing the pen resets the width to `style.strokeWidth`. |
@@ -90,6 +90,7 @@ component is marked `'use client'` for the Next.js app router.
 | `maxPixelRatio` | `2` (`1.5` on ≤ 2 GB devices) | Caps canvas sharpness. `1.5` saves about 44% canvas memory on Retina screens. |
 | `keyboard` | `true` | Shortcuts while the board has focus. |
 | `video` | `{ content: true, thumbnails: true }` | Playing videos that come with the content; see [Videos](#videos). |
+| `embedLabels` | English | Text in the web embed paste dialog (`title`, `placeholder`, `hint`, `add`, `cancel`). |
 
 ## Choosing features
 
@@ -217,6 +218,7 @@ wb.setTools(['pen', 'eraser']); wb.setGestures({ pinchZoom: false });
 await wb.exportPNG({ background: '#fff', drawUnderlay: (ctx, region) => {...} });
 wb.exportSVG();
 wb.openVideo(idOrContentKey); wb.closeVideo(); wb.playingVideo;
+wb.addEmbed(link, box?); // { id } or { error }: see Web embeds
 wb.on('change' | 'camera' | 'tool' | 'style' | 'selection' | 'history' | 'load' | 'theme' | 'readOnly' | 'video', fn);
 wb.destroy();
 ```
@@ -255,8 +257,8 @@ Run a relay locally with `npm run relay` (see [server/README.md](server/README.m
 
 ### Videos
 
-The board plays videos that come with the content; it has no way to add
-one. Playback is not shared: each viewer presses play and watches their
+The board plays videos that come with the content, and web embeds (below)
+can add more. Playback is not shared: each viewer presses play and watches their
 own copy.
 
 - **Content videos:** mark an element in your `underlay` with
@@ -301,6 +303,45 @@ own copy.
     }
 />
 ```
+
+### Web embeds
+
+The `embed` tool adds a box that shows a page from a fixed list of trusted
+sites, like Excalidraw's embeddable. Drag out a box (or tap for a 16:9
+one), paste a link, and everyone on the board sees it. It is not in the
+default tool list: offer it only to the people who may add pages
+(`tools: [...DEFAULT_TOOLS, 'embed']`), or call `wb.addEmbed(link)`.
+
+- **Trusted list only:** YouTube and Vimeo videos; Google Docs, Slides,
+  Sheets, Forms and Drive files (shared as "Anyone with the link", or
+  published to the web); Desmos graphs; GeoGebra resources; PhET HTML5
+  simulations; Wikipedia articles in any language. Any other link is
+  refused in the dialog with a message naming the list
+  (`checkEmbedLink(text)` gives the same answer).
+- **Never a URL:** the box stores the kind and parsed ids (`gslides:<id>`,
+  `desmos:<id>`, `wikipedia:<lang>:<title>`, … see `src/embed.ts`). The
+  frame URL is rebuilt from them on one fixed host per kind, in the
+  provider's preview or embed form, so a collaborator can't point a frame
+  at another site, path or query.
+- **Like a video:** a dark placeholder (provider and article, simulation
+  or site) until someone presses its open button or double-clicks it;
+  then one sandboxed frame, on this screen only, with × to close and a
+  button that opens the provider's page in a new tab. Each person's frame
+  is their own. The box moves, resizes, deletes, undoes and syncs like any
+  shape.
+- **Sandbox per kind:** scripts and the provider's own origin for all;
+  popups (escaping the sandbox) for videos and Google files; forms only
+  for Google Forms; never top navigation, downloads or modals. Frames get
+  only the board's origin as referrer.
+- **CSP:** allow `EMBED_FRAME_ORIGINS` in `frame-src` (YouTube no-cookie,
+  `player.vimeo.com`, `docs.google.com`, `drive.google.com`,
+  `www.desmos.com`, `www.geogebra.org`, `phet.colorado.edu`,
+  `*.wikipedia.org`).
+- **Older clients:** v0.1.6 keeps the box and draws "Unsupported video"
+  (it plays only YouTube and Vimeo); v0.1.5 draws a dark box and drops the
+  source if it edits the box.
+- **Excalidraw import:** `embeddable` and `iframe` elements whose link is on
+  the list become embed boxes; others are dropped.
 
 ### Importing Excalidraw boards
 

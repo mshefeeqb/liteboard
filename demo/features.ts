@@ -28,6 +28,7 @@ const TOOL_LABELS: Record<ToolName, string> = {
     note: 'Sticky note',
     eraser: 'Eraser',
     laser: 'Laser',
+    embed: 'Web embed',
 };
 
 const FONT_CHOICES: Record<string, FontSource | null> = {

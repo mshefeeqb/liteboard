@@ -1,4 +1,4 @@
-import { createWhiteboard, type Whiteboard } from 'liteboard';
+import { ALL_TOOLS, createWhiteboard, type Whiteboard } from 'liteboard';
 import { connect, type SyncClient } from 'liteboard/sync';
 import { mountToolbar } from 'liteboard/ui';
 import { mountFeatures } from './features';
@@ -59,6 +59,8 @@ const a = createWhiteboard($('a'), {
     underlay: lessonContent(),
     style: { strokeWidth: 1 },
     penResetsWidth: true,
+    // The teacher's board: every tool, including web embeds.
+    tools: ALL_TOOLS,
 });
 const toolbarA = mountToolbar(a);
 mountFeatures($('features'), a, toolbarA);
