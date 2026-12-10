@@ -331,8 +331,8 @@ default tool list: offer it only to the people who may add pages
   shape.
 - **Sandbox per kind:** scripts and the provider's own origin for all;
   popups (escaping the sandbox) for videos and Google files; forms only
-  for Google Forms; never top navigation, downloads or modals. Frames get
-  only the board's origin as referrer.
+  for Google Forms; never top navigation, downloads or modals. Video frames
+  get the board's origin as referrer (YouTube needs it); others get none.
 - **CSP:** allow `EMBED_FRAME_ORIGINS` in `frame-src` (YouTube no-cookie,
   `player.vimeo.com`, `docs.google.com`, `drive.google.com`,
   `www.desmos.com`, `www.geogebra.org`, `phet.colorado.edu`,
