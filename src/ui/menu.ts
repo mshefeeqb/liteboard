@@ -69,6 +69,7 @@ export class PopupMenu {
         anchor.setAttribute('aria-expanded', 'true');
         this.render();
         this.element.hidden = false;
+        document.addEventListener('keydown', this.onEscape, true);
         this.place();
         if (focus) this.buttons()[Math.max(0, this.checkedIndex())]?.focus();
     }
@@ -86,6 +87,7 @@ export class PopupMenu {
         const anchor = this.anchor;
         if (!anchor) return;
         this.anchor = null;
+        document.removeEventListener('keydown', this.onEscape, true);
         this.element.hidden = true;
         this.element.textContent = '';
         anchor.setAttribute('aria-expanded', 'false');
@@ -214,12 +216,20 @@ export class PopupMenu {
                 return go(0);
             case 'End':
                 return go(list.length - 1);
-            case 'Escape':
-                e.preventDefault();
-                return this.close(true);
             case 'Tab':
                 return this.close(true);
         }
+    };
+
+    /**
+     * Escape closes the menu wherever focus is (a mouse press leaves it on
+     * the board), and only the menu: the board doesn't also see it.
+     */
+    private onEscape = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || !this.anchor) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.close(this.element.contains(document.activeElement));
     };
 
     private onOutside = (e: PointerEvent) => {

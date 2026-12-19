@@ -172,6 +172,15 @@ describe('toolbar split', () => {
         expect(moreMenu().hidden).toBe(true);
         expect(document.activeElement).toBe(more());
 
+        // Escape from anywhere (a mouse press leaves focus on the board),
+        // and the board doesn't see it.
+        press(more());
+        const boardKeys = vi.fn();
+        document.body.addEventListener('keydown', boardKeys);
+        key(document.body, 'Escape');
+        expect(moreMenu().hidden).toBe(true);
+        expect(boardKeys).not.toHaveBeenCalled();
+
         press(more());
         press(document.body);
         expect(moreMenu().hidden).toBe(true);
