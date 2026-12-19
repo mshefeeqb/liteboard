@@ -333,8 +333,16 @@ The `embed` tool adds a box that shows a page from a fixed list of trusted
 sites, like Excalidraw's embeddable. Drag out a box (or tap for a 16:9
 one), paste a link, and everyone on the board sees it. It is in the
 default tools and the `teaching` preset: anyone who can draw can add an
-embed, and the trusted list is the safeguard. Leave it out of `tools` to
-turn it off, or call `wb.addEmbed(link)` from your own UI.
+embed. Leave it out of `tools` to turn it off (or offer it only to some
+users), or call `wb.addEmbed(link)` from your own UI.
+
+The trusted list limits the **site, not the content**: anyone who can draw
+can show any public Google file or Form, any YouTube or Vimeo video, or any
+Desmos, GeoGebra or PhET page or Wikipedia article. Frames are sandboxed
+and can't navigate the board, and Google files can't open popups; but a
+Google Form inside the board can still be filled in and sent to whoever
+made it. If your users must not show each other arbitrary content, keep
+the tool to the people who should.
 
 - **Trusted list only:** YouTube and Vimeo videos; Google Docs, Slides,
   Sheets, Forms and Drive files (shared as "Anyone with the link", or
@@ -354,8 +362,8 @@ turn it off, or call `wb.addEmbed(link)` from your own UI.
   is their own. The box moves, resizes, deletes, undoes and syncs like any
   shape.
 - **Sandbox per kind:** scripts and the provider's own origin for all;
-  popups (escaping the sandbox) for videos and Google files; forms only
-  for Google Forms; never top navigation, downloads or modals. Video frames
+  popups (escaping the sandbox) for videos only; forms only for Google
+  Forms; never top navigation, downloads or modals. Video frames
   get the board's origin as referrer (YouTube needs it); others get none.
 - **CSP:** allow `EMBED_FRAME_ORIGINS` in `frame-src` (YouTube no-cookie,
   `player.vimeo.com`, `docs.google.com`, `drive.google.com`,

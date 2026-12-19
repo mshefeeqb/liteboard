@@ -63,6 +63,8 @@ export class PopupMenu {
     /** Opens under (or beside) `anchor`; `focus` moves the keyboard into the menu. */
     open(anchor: HTMLElement, items: () => MenuItem[], focus: boolean, onClose?: () => void): void {
         this.close(false);
+        // A button from an earlier render, or a destroyed toolbar.
+        if (!anchor.isConnected || !this.element.isConnected) return;
         this.anchor = anchor;
         this.items = items;
         this.onClose = onClose ?? null;
@@ -134,8 +136,11 @@ export class PopupMenu {
                 b.appendChild(t);
             }
             const run = () => {
+                // Read before select(): choosing a tool redraws the items,
+                // and focus must still go back to the menu's button.
+                const fromKeyboard = this.element.contains(document.activeElement);
                 if (item.select() === false) this.refresh();
-                else this.close(document.activeElement === b);
+                else this.close(fromKeyboard);
             };
             // pointerdown, like the toolbar: the board must not see this tap.
             b.addEventListener('pointerdown', (e) => {

@@ -530,13 +530,12 @@ export function embedSandbox(s: EmbedSource): string {
         case 'vimeo':
             return `${base} allow-presentation allow-popups allow-popups-to-escape-sandbox`;
         case 'gform':
-            return `${base} allow-forms allow-popups allow-popups-to-escape-sandbox`;
-        case 'gdoc':
-        case 'gslides':
-        case 'gsheet':
-        case 'gdrive':
-            return `${base} allow-popups allow-popups-to-escape-sandbox`;
+            return `${base} allow-forms`;
         default:
+            // Google files get no popups: anyone who can draw can add one,
+            // and a link inside a shared file must not open an unsandboxed
+            // tab. The box's own "open in new tab" button (a fixed Google
+            // URL) is the way out.
             return base;
     }
 }

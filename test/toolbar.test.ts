@@ -187,6 +187,17 @@ describe('toolbar split', () => {
         expect(more()!.getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('gives focus back to ⋯ after choosing another tool from the keyboard', () => {
+        const { more, moreMenu, state } = setup();
+        key(more()!, 'Enter');
+        key(document.activeElement!, 'ArrowDown');
+        expect(document.activeElement!.getAttribute('aria-label')).toBe('Web embed');
+        key(document.activeElement!, 'Enter');
+        expect(state.toolId).toBe('embed');
+        expect(moreMenu().hidden).toBe(true);
+        expect(document.activeElement).toBe(more());
+    });
+
     it('keeps the confirm step for clearing the board', () => {
         const { more, moreMenu, state } = setup(presets.teaching.tools, { clear: true });
         press(more());
@@ -265,6 +276,22 @@ describe('shapes button', () => {
         wb.setTool('pen');
         press(shape());
         expect(state.toolId).toBe('ellipse');
+    });
+
+    it('drops a pending long press when the toolbar goes away', () => {
+        vi.useFakeTimers();
+        try {
+            const { bar, tb } = setup();
+            const shape = bar.querySelector('.lb-shape')!;
+            shape.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+            const add = vi.spyOn(document, 'addEventListener');
+            tb.destroy();
+            vi.advanceTimersByTime(500);
+            expect(add).not.toHaveBeenCalled();
+            add.mockRestore();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('opens its menu on a long press on a touch screen', () => {

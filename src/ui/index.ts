@@ -270,6 +270,14 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
     let shapeBtn: HTMLButtonElement | null = null;
     let moreBtn: HTMLButtonElement | null = null;
     let clearArmed = 0;
+    /** A touch held on the Shapes button; opens its menu when it fires. */
+    let longPress = 0;
+    /** What the Shapes and "⋯" buttons last showed, so sync() only redraws on change. */
+    let shapeShown = '';
+    let moreShown = '';
+    /** The width and button count fitRow last sized for, and the bar's normal button size. */
+    let fitted = '';
+    let baseSize = 0;
     /** Tools in the "⋯" menu, and the shapes in the group, as last rendered. */
     let menuTools: ToolName[] = [];
     let groupShapes: (typeof SHAPES)[number][] = [];
@@ -394,17 +402,16 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         });
         chevron.classList.add('lb-chev');
         // Holding the Shapes button on a touch screen also opens the menu.
-        let timer = 0;
         main.addEventListener('pointerdown', (e) => {
             if (e.pointerType !== 'touch') return;
-            clearTimeout(timer);
-            timer = window.setTimeout(() => {
+            clearTimeout(longPress);
+            longPress = window.setTimeout(() => {
                 moreMenu.close(false);
                 shapesMenu.open(chevron, shapeItems, false);
             }, LONG_PRESS_MS);
         });
         for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
-            main.addEventListener(ev, () => clearTimeout(timer));
+            main.addEventListener(ev, () => clearTimeout(longPress));
         }
         shapeBtn = main;
         group.append(main, chevron);
@@ -417,6 +424,9 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         toolButtons.clear();
         closeMenus();
         disarmClear();
+        clearTimeout(longPress);
+        shapeShown = moreShown = fitted = '';
+        baseSize = 0;
         styleBtn = undoBtn = redoBtn = zoomLabel = shapeBtn = moreBtn = null;
         const offered = wb.availableTools.filter((t) => !wb.readOnly || VIEW_TOOLS.has(t));
         const list: readonly string[] = options.overflow ?? DEFAULT_OVERFLOW;
@@ -637,24 +647,32 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         if (undoBtn) undoBtn.disabled = !wb.canUndo;
         if (redoBtn) redoBtn.disabled = !wb.canRedo;
         if (zoomLabel) zoomLabel.textContent = `${Math.round(wb.camera.zoom * 100)}%`;
-        const l = labels();
         if (shapeBtn) {
             // Shows the shape the button picks; pressed while any shape is in use.
             shapeBtn.setAttribute('aria-pressed', String(isShapeTool(wb.toolId)));
-            shapeBtn.innerHTML = icon(ICONS[lastShape]);
-            const label = `${l.shapes}: ${l[lastShape]}`;
-            shapeBtn.title = label;
-            shapeBtn.setAttribute('aria-label', label);
+            if (shapeShown !== lastShape) {
+                shapeShown = lastShape;
+                const l = labels();
+                shapeBtn.innerHTML = icon(ICONS[lastShape]);
+                const label = `${l.shapes}: ${l[lastShape]}`;
+                shapeBtn.title = label;
+                shapeBtn.setAttribute('aria-label', label);
+            }
         }
         if (moreBtn) {
             // A tool from the menu in use: "⋯" shows that tool, so people
             // can see what is selected.
             const inMenu = menuTools.includes(wb.toolId);
             moreBtn.classList.toggle('lb-on', inMenu);
-            moreBtn.innerHTML = inMenu ? icon(ICONS[wb.toolId]) : MORE_ICON;
-            const label = inMenu ? `${l.more} (${l[wb.toolId]})` : l.more;
-            moreBtn.title = label;
-            moreBtn.setAttribute('aria-label', label);
+            const shown = inMenu ? wb.toolId : '';
+            if (moreShown !== shown) {
+                moreShown = shown;
+                const l = labels();
+                moreBtn.innerHTML = inMenu ? icon(ICONS[wb.toolId]) : MORE_ICON;
+                const label = inMenu ? `${l.more} (${l[wb.toolId]})` : l.more;
+                moreBtn.title = label;
+                moreBtn.setAttribute('aria-label', label);
+            }
         }
         bar.classList.toggle('lb-dark', wb.theme === 'dark');
         panel.classList.toggle('lb-dark', wb.theme === 'dark');
@@ -681,10 +699,18 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
      * keep the normal size.
      */
     const fitRow = (pos: string) => {
+        const width = wb.element.clientWidth;
+        const buttons = bar.querySelectorAll('.lb-btn:not(.lb-chev)').length;
+        // Most resize ticks change nothing the bar cares about.
+        const key = `${pos}|${width}|${buttons}`;
+        if (key === fitted) return;
+        fitted = key;
         bar.style.removeProperty('--lb-size');
         bar.classList.remove('lb-tight');
         if (pos !== 'top' && pos !== 'bottom') return;
-        const room = wb.element.clientWidth - 16;
+        // The bar's max-width includes its border (border-box in most apps).
+        const border = bar.offsetWidth - bar.clientWidth;
+        const room = width - 16 - border;
         if (room <= 0) return;
         // Measured on one row, at the normal size.
         bar.classList.add('lb-measure');
@@ -696,12 +722,11 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         bar.classList.add('lb-tight');
         const tight = bar.scrollWidth;
         bar.classList.remove('lb-measure');
-        const buttons = bar.querySelectorAll('.lb-btn:not(.lb-chev)').length;
-        const base = parseFloat(getComputedStyle(bar).getPropertyValue('--lb-size')) || 40;
+        if (!baseSize) baseSize = parseFloat(getComputedStyle(bar).getPropertyValue('--lb-size')) || 40;
         // Everything that is not a button keeps its width.
-        const fixed = tight - buttons * base;
+        const fixed = tight - buttons * baseSize;
         const size = Math.floor((room - fixed) / buttons);
-        bar.style.setProperty('--lb-size', `${Math.max(MIN_BUTTON, Math.min(base, size))}px`);
+        bar.style.setProperty('--lb-size', `${Math.max(MIN_BUTTON, Math.min(baseSize, size))}px`);
     };
 
     const offs = [
@@ -749,6 +774,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         destroy() {
             offs.forEach((off) => off());
             clearTimeout(clearArmed);
+            clearTimeout(longPress);
             moreMenu.destroy();
             shapesMenu.destroy();
             document.removeEventListener('pointerdown', onOutside, true);

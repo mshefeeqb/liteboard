@@ -352,6 +352,12 @@ describe('stored embed sources', () => {
         }
         expect(sandbox(`gform:${PUB}:pub`)).toContain('allow-forms');
         expect(sandbox(`gdoc:${DOC}`)).not.toContain('allow-forms');
+        // Anyone who can draw can add these: links inside a shared Google
+        // file must not open unsandboxed tabs.
+        for (const vid of [`gdoc:${DOC}`, `gslides:${DOC}`, `gsheet:${DOC}`, `gform:${PUB}:pub`, `gdrive:${DOC}`]) {
+            expect(sandbox(vid)).not.toContain('allow-popups');
+            expect(sandbox(vid)).not.toContain('allow-popups-to-escape-sandbox');
+        }
         for (const vid of [
             `gdoc:${DOC}`,
             `gform:${PUB}:pub`,
