@@ -1,0 +1,232 @@
+/** One entry in a toolbar menu. */
+export interface MenuItem {
+    label: string;
+    /** Inner HTML of the item: an icon, optionally followed by text. Only constant markup. */
+    html: string;
+    /** Shown as the item's text beside the icon (list menus only). */
+    text?: string;
+    /** A choice that is on (radio-style items). Undefined for plain actions. */
+    checked?: boolean;
+    /** Items with the same row id sit side by side (zoom −, %, +). */
+    row?: string;
+    className?: string;
+    /** Runs the item. Return false to keep the menu open (e.g. zoom, a first tap on clear). */
+    select(): boolean | void;
+}
+
+interface MenuHost {
+    /** The board's root: the menu is placed inside it. */
+    root: HTMLElement;
+    dark(): boolean;
+    /** Where the toolbar sits, so the menu opens away from the edge. */
+    position(): string;
+}
+
+/**
+ * A popup menu for the toolbar: list (⋯) or grid (shapes). Opens beside its
+ * button; closes on a choice, Escape, Tab or a press anywhere else. Arrow
+ * keys, Home and End move between items; focus returns to the button when
+ * it closes from the keyboard.
+ */
+export class PopupMenu {
+    readonly element: HTMLDivElement;
+    private anchor: HTMLElement | null = null;
+    private items: () => MenuItem[] = () => [];
+    private onClose: (() => void) | null = null;
+
+    constructor(
+        private host: MenuHost,
+        className: string,
+        label: string,
+    ) {
+        const el = document.createElement('div');
+        el.className = `lb-menu ${className}`;
+        el.setAttribute('role', 'menu');
+        el.setAttribute('aria-label', label);
+        el.hidden = true;
+        el.addEventListener('keydown', this.onKey);
+        // The board must not see presses inside the menu.
+        el.addEventListener('pointerdown', (e) => e.stopPropagation());
+        this.element = el;
+        host.root.appendChild(el);
+        document.addEventListener('pointerdown', this.onOutside, true);
+    }
+
+    get isOpen(): boolean {
+        return this.anchor !== null;
+    }
+
+    isOpenFor(anchor: HTMLElement): boolean {
+        return this.anchor === anchor;
+    }
+
+    /** Opens under (or beside) `anchor`; `focus` moves the keyboard into the menu. */
+    open(anchor: HTMLElement, items: () => MenuItem[], focus: boolean, onClose?: () => void): void {
+        this.close(false);
+        this.anchor = anchor;
+        this.items = items;
+        this.onClose = onClose ?? null;
+        anchor.setAttribute('aria-expanded', 'true');
+        this.render();
+        this.element.hidden = false;
+        this.place();
+        if (focus) this.buttons()[Math.max(0, this.checkedIndex())]?.focus();
+    }
+
+    /** Draws the items again (labels or checked state changed). */
+    refresh(): void {
+        if (!this.anchor) return;
+        const focused = this.buttons().indexOf(document.activeElement as HTMLButtonElement);
+        this.render();
+        this.place();
+        if (focused >= 0) this.buttons()[focused]?.focus();
+    }
+
+    close(returnFocus: boolean): void {
+        const anchor = this.anchor;
+        if (!anchor) return;
+        this.anchor = null;
+        this.element.hidden = true;
+        this.element.textContent = '';
+        anchor.setAttribute('aria-expanded', 'false');
+        if (returnFocus) anchor.focus();
+        const done = this.onClose;
+        this.onClose = null;
+        done?.();
+    }
+
+    destroy(): void {
+        this.close(false);
+        document.removeEventListener('pointerdown', this.onOutside, true);
+        this.element.remove();
+    }
+
+    private buttons(): HTMLButtonElement[] {
+        return [...this.element.querySelectorAll<HTMLButtonElement>('.lb-btn')];
+    }
+
+    private checkedIndex(): number {
+        return this.buttons().findIndex((b) => b.getAttribute('aria-checked') === 'true');
+    }
+
+    private render(): void {
+        const el = this.element;
+        el.textContent = '';
+        el.classList.toggle('lb-dark', this.host.dark());
+        let row: HTMLDivElement | null = null;
+        let rowId: string | undefined;
+        for (const item of this.items()) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `lb-btn lb-menu-item${item.className ? ` ${item.className}` : ''}`;
+            b.title = item.label;
+            b.setAttribute('aria-label', item.label);
+            b.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemradio');
+            if (item.checked !== undefined) b.setAttribute('aria-checked', String(item.checked));
+            b.tabIndex = -1;
+            b.innerHTML = item.html;
+            if (item.text) {
+                const t = document.createElement('span');
+                t.className = 'lb-menu-text';
+                t.textContent = item.text;
+                b.appendChild(t);
+            }
+            const run = () => {
+                if (item.select() === false) this.refresh();
+                else this.close(document.activeElement === b);
+            };
+            // pointerdown, like the toolbar: the board must not see this tap.
+            b.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                run();
+            });
+            b.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    run();
+                }
+            });
+            if (item.row) {
+                if (item.row !== rowId || !row) {
+                    row = document.createElement('div');
+                    row.className = 'lb-menu-row';
+                    row.setAttribute('role', 'group');
+                    el.appendChild(row);
+                    rowId = item.row;
+                }
+                row.appendChild(b);
+            } else {
+                row = null;
+                rowId = undefined;
+                el.appendChild(b);
+            }
+        }
+    }
+
+    /** Beside the anchor, away from the toolbar's edge, kept inside the board. */
+    private place(): void {
+        const anchor = this.anchor;
+        if (!anchor) return;
+        const el = this.element;
+        const r = this.host.root.getBoundingClientRect();
+        const a = anchor.getBoundingClientRect();
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const clamp = (v: number, max: number) => Math.max(4, Math.min(v, max - 4));
+        let left: number;
+        let top: number;
+        switch (this.host.position()) {
+            case 'left':
+                left = a.right - r.left + 6;
+                top = clamp(a.top - r.top, r.height - h);
+                break;
+            case 'bottom':
+                left = clamp(a.left - r.left, r.width - w);
+                top = Math.max(4, a.top - r.top - h - 6);
+                break;
+            default:
+                left = clamp(a.left - r.left, r.width - w);
+                top = a.bottom - r.top + 6;
+        }
+        el.style.left = `${Math.round(left)}px`;
+        el.style.top = `${Math.round(top)}px`;
+    }
+
+    private onKey = (e: KeyboardEvent) => {
+        // The board's shortcuts must not see keys meant for the menu.
+        e.stopPropagation();
+        const list = this.buttons();
+        const i = list.indexOf(document.activeElement as HTMLButtonElement);
+        const go = (n: number) => {
+            e.preventDefault();
+            list[(n + list.length) % list.length]?.focus();
+        };
+        switch (e.key) {
+            case 'ArrowDown':
+            case 'ArrowRight':
+                return go(i + 1);
+            case 'ArrowUp':
+            case 'ArrowLeft':
+                return go(i < 0 ? list.length - 1 : i - 1);
+            case 'Home':
+                return go(0);
+            case 'End':
+                return go(list.length - 1);
+            case 'Escape':
+                e.preventDefault();
+                return this.close(true);
+            case 'Tab':
+                return this.close(true);
+        }
+    };
+
+    private onOutside = (e: PointerEvent) => {
+        if (!this.anchor) return;
+        const t = e.target as Node;
+        // The anchor toggles the menu itself.
+        if (this.element.contains(t) || this.anchor.contains(t)) return;
+        this.close(false);
+    };
+}

@@ -3,7 +3,7 @@
 A lightweight, fast whiteboard you can embed in any web app. Built for slow
 networks and low-end tablets and phones. MIT licensed.
 
-- **Small:** about 16 KB brotli for the core, 19 KB with the toolbar and 5 KB
+- **Small:** about 25 KB brotli for the core, 31 KB with the toolbar and 6 KB
   more for live sync,
   including its one dependency
   ([perfect-freehand](https://github.com/steveruizok/perfect-freehand)).
@@ -79,7 +79,7 @@ component is marked `'use client'` for the Next.js app router.
 | `scene` | — | Board to show (`getScene()` output). |
 | `theme` | `'light'` | `'light'` or `'dark'`. Black ink is drawn light on dark boards. |
 | `readOnly` | `false` | Only pan and the laser pointer remain. |
-| `tools` | all but `embed` | Any of `select hand pen line arrow rect ellipse text note eraser laser embed`, in toolbar order. `embed` is opt-in: see [Web embeds](#web-embeds). |
+| `tools` | all | Any of `select hand pen line arrow rect ellipse text note eraser laser embed`, in toolbar order. |
 | `tool` | `'pen'` | Starting tool. |
 | `style` | `{ color: '#1e1e1e', strokeWidth: 2, fontSize: 20, fontFamily: 'hand', textAlign: 'left', noteColor: '#ffec99' }` | Starting style. |
 | `penResetsWidth` | `false` | Choosing the pen resets the width to `style.strokeWidth`. |
@@ -113,7 +113,7 @@ toolbar.update({ zoom: true });
 | Preset | Tools |
 | --- | --- |
 | `full` | everything |
-| `teaching` | select, pan, pen (thin by default), eraser, line, arrow, rectangle, ellipse, text, sticky note, laser |
+| `teaching` | select, pan, pen (thin by default), eraser, line, arrow, rectangle, ellipse, text, sticky note, laser, web embed |
 | `simple` | pen, eraser, laser: for phones and young learners |
 | `viewer` | pan and laser, read-only |
 
@@ -123,10 +123,33 @@ toolbar.update({ zoom: true });
 | `undo` | `true` | Undo and redo buttons |
 | `zoom` | `false` | Zoom out, level (tap to reset), zoom in |
 | `clear` | `false` | Clear board, which asks for a second tap |
+| `download` | `false` | "Download image": a PNG of the drawing |
+| `overflow` | `DEFAULT_OVERFLOW` | What goes in the "⋯" menu: sticky note, web embed, download, zoom, clear. Items the board doesn't offer are skipped; `[]` puts everything on the bar |
+| `groupShapes` | `true` | One "Shapes" button for rectangle, ellipse, line and arrow (see below) |
 | `colors`, `widths`, `noteColors` | built in | Choices offered in the panel |
 | `fontSizes` | `[16, 20, 28, 36]` | Text sizes offered as S, M, L, XL |
 | `labels` | English | Tooltips, e.g. for translation |
 | `position` | `'auto'` | `'left'`, `'top'`, `'bottom'`, or auto (bottom on narrow boards) |
+
+**Layout.** Select, pan, pen, eraser, Shapes, text and laser stay on the
+bar with the style button, undo and redo. The rarer tools and extras live
+in "⋯", which shows the chosen tool's icon (highlighted) while one of its
+tools is in use. The split is fixed: it does not change with the board's
+width. On narrow boards a top or bottom bar shrinks its buttons (down to
+26 px) to stay on one row. Menus open with a click, Enter, Space or ↓,
+move with the arrow keys, Home and End, and close on a choice, Escape,
+Tab or a press elsewhere. Keyboard shortcuts work as before.
+
+**Shapes.** The Shapes button draws the last shape used; the narrow button
+beside it (or holding the Shapes button on a touch screen) opens a grid of
+all of them. Shortcuts (R, O, L, A) pick a shape and update the button.
+Shapes come from one registry (`src/shapes.ts`): a new shape is one entry
+(tool, element type, shortcut, icon) plus its tool. It must draw an
+element type that already exists. Clients that predate a new element type
+reject the whole board when they meet it, so a new kind of shape has to be
+stored as an existing type with an optional trailing field that old
+clients skip (as web embeds are a `rect` with `vid`), and look acceptable
+when drawn as that plain type.
 
 In React, `tools`, `toolbar`, `gestures` and `fontFamily` props update live.
 The demo's **Features** button lets you try every switch and copy the
@@ -308,9 +331,10 @@ own copy.
 
 The `embed` tool adds a box that shows a page from a fixed list of trusted
 sites, like Excalidraw's embeddable. Drag out a box (or tap for a 16:9
-one), paste a link, and everyone on the board sees it. It is not in the
-default tool list: offer it only to the people who may add pages
-(`tools: [...DEFAULT_TOOLS, 'embed']`), or call `wb.addEmbed(link)`.
+one), paste a link, and everyone on the board sees it. It is in the
+default tools and the `teaching` preset: anyone who can draw can add an
+embed, and the trusted list is the safeguard. Leave it out of `tools` to
+turn it off, or call `wb.addEmbed(link)` from your own UI.
 
 - **Trusted list only:** YouTube and Vimeo videos; Google Docs, Slides,
   Sheets, Forms and Drive files (shared as "Anyone with the link", or

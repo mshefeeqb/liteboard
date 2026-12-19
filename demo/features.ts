@@ -49,7 +49,7 @@ interface State {
 export function mountFeatures(button: HTMLElement, wb: Whiteboard, toolbar: Toolbar): void {
     const state: State = {
         tools: [...wb.availableTools],
-        toolbar: { position: 'auto', style: true, undo: true, zoom: false, clear: false },
+        toolbar: { position: 'top', style: true, undo: true, zoom: true, clear: true },
         gestures: { pinchZoom: true, twoFingerPan: true },
         font: 'System',
     };

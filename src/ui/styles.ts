@@ -1,6 +1,7 @@
 /** Toolbar styles. Override the --lb-* variables to theme it. */
 export const CSS = `
-.lb-toolbar, .lb-panel {
+/* The menus (⋯, shapes) share the toolbar's look. */
+.lb-toolbar, .lb-panel, .lb-menu {
   --lb-bg: #ffffff;
   --lb-fg: #343a40;
   --lb-muted: #adb5bd;
@@ -21,7 +22,7 @@ export const CSS = `
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   font: 13px system-ui, sans-serif;
 }
-.lb-toolbar.lb-dark, .lb-panel.lb-dark {
+.lb-toolbar.lb-dark, .lb-panel.lb-dark, .lb-menu.lb-dark {
   --lb-bg: #232329;
   --lb-fg: #dee2e6;
   --lb-muted: #6c757d;
@@ -31,7 +32,7 @@ export const CSS = `
   --lb-ring: rgba(255, 255, 255, 0.25);
 }
 @media (pointer: coarse) {
-  .lb-toolbar, .lb-panel { --lb-size: 44px; }
+  .lb-toolbar, .lb-panel, .lb-menu { --lb-size: 44px; }
 }
 .lb-toolbar[data-pos="left"] {
   flex-direction: column;
@@ -95,4 +96,20 @@ export const CSS = `
 .lb-text .lb-aa { display: inline; font-weight: 600; font-size: 15px; }
 .lb-aa-sample { font-size: 17px; line-height: 1; }
 .lb-size-label { font-weight: 600; font-size: 13px; }
+.lb-menu { z-index: 4; flex-direction: column; padding: 4px; min-width: max-content; }
+.lb-menu[hidden] { display: none; }
+.lb-menu-grid { display: grid; grid-template-columns: repeat(2, var(--lb-size)); }
+.lb-menu-list .lb-menu-item { width: 100%; justify-content: flex-start; gap: 10px; padding: 0 12px 0 10px; }
+.lb-menu-text { white-space: nowrap; font-size: 13px; }
+.lb-menu-row { display: flex; gap: 2px; justify-content: center; }
+.lb-menu-row .lb-menu-item { width: var(--lb-size); padding: 0; justify-content: center; }
+.lb-menu-row .lb-zoom { width: auto; min-width: var(--lb-size); padding: 0 6px; }
+.lb-btn[aria-checked="true"], .lb-btn.lb-on { background: var(--lb-active-bg); color: var(--lb-active-fg); }
+.lb-group { display: inline-flex; flex: none; }
+.lb-btn.lb-chev { width: 14px; border-radius: 0 8px 8px 0; color: var(--lb-muted); }
+.lb-btn.lb-chev:hover, .lb-btn.lb-chev[aria-expanded="true"] { color: inherit; }
+.lb-group .lb-shape { border-radius: 8px 0 0 8px; }
+.lb-toolbar.lb-measure { flex-wrap: nowrap; max-width: none; }
+.lb-toolbar.lb-tight { gap: 0; padding: 3px; }
+.lb-toolbar.lb-tight .lb-sep { margin: 2px 1px; }
 `;

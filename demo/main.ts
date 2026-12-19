@@ -62,7 +62,7 @@ const a = createWhiteboard($('a'), {
     // The teacher's board: every tool, including web embeds.
     tools: ALL_TOOLS,
 });
-const toolbarA = mountToolbar(a);
+const toolbarA = mountToolbar(a, { position: 'top', zoom: true, clear: true, download: true });
 mountFeatures($('features'), a, toolbarA);
 const syncA = connect(a, { url: RELAY_URL, user: { id: myName, name: myName, color: myColor } });
 trackStatus(syncA, $('syncA'), myName);

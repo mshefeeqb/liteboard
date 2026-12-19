@@ -2,7 +2,19 @@ import type { Whiteboard } from '../whiteboard';
 import type { TextAlign, TextFont, ToolName } from '../types';
 import { inkColor } from '../render/color';
 import { DEFAULT_FONT, elementFont } from '../render/draw';
+import { isShapeTool, SHAPES } from '../shapes';
+import { PopupMenu, type MenuItem } from './menu';
 import { CSS } from './styles';
+
+/** What the "⋯" menu can hold: tools (not shapes), and these extras. */
+export type OverflowItem = Exclude<ToolName, 'rect' | 'ellipse' | 'line' | 'arrow'> | 'download' | 'zoom' | 'clear';
+
+/**
+ * The default "⋯" menu: the tools people reach for less often, and the
+ * extras that are turned on (download, zoom, clear). Everything else stays
+ * on the bar.
+ */
+export const DEFAULT_OVERFLOW: readonly OverflowItem[] = ['note', 'embed', 'download', 'zoom', 'clear'];
 
 export interface ToolbarOptions {
     /** 'auto' puts it on the left on wide boards and at the bottom on narrow ones. */
@@ -23,6 +35,20 @@ export interface ToolbarOptions {
     zoom?: boolean;
     /** A clear-board button that asks for a second tap. Default false. */
     clear?: boolean;
+    /** A "Download image" item (PNG of the drawing). Default false. */
+    download?: boolean;
+    /**
+     * What goes in the "⋯" menu instead of on the bar. Default
+     * `DEFAULT_OVERFLOW` (sticky note, web embed, download, zoom, clear).
+     * Items the board doesn't offer are skipped; with none left, there is
+     * no "⋯". An empty list puts everything on the bar.
+     */
+    overflow?: readonly OverflowItem[];
+    /**
+     * One "Shapes" button for rectangle, ellipse, line and arrow, showing the
+     * last one used, with a menu of the others. Default true.
+     */
+    groupShapes?: boolean;
     /** Tooltips and accessible names, e.g. for translation. */
     labels?: Partial<Record<LabelKey, string>>;
 }
@@ -38,6 +64,10 @@ type LabelKey =
     | 'zoomReset'
     | 'clear'
     | 'clearConfirm'
+    | 'more'
+    | 'shapes'
+    | 'moreShapes'
+    | 'download'
     | 'fontHand'
     | 'fontSans'
     | 'fontMono'
@@ -56,17 +86,15 @@ export interface Toolbar {
     destroy(): void;
 }
 
-const ICONS: Record<ToolName | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'clear', string> = {
+const ICONS: Record<ToolName | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'clear' | 'download', string> = {
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     zoomIn: 'M5 12h14M12 5v14',
     zoomOut: 'M5 12h14',
     clear: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
     select: 'M6 3l12 8-5.5 1.3L9.5 18z',
     hand: 'M8 13V6a1.5 1.5 0 013 0v5m0-6.5a1.5 1.5 0 013 0V11m0-4.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-.5a6 6 0 01-5-2.7L4.6 14a1.5 1.5 0 012.6-1.5L8 14',
     pen: 'M4 20l1.2-4.2L16 5l3 3L8.2 18.8zM14 7l3 3',
-    line: 'M5 19L19 5',
-    arrow: 'M5 19L19 5M10 5h9v9',
-    rect: 'M4 6h16v12H4z',
-    ellipse: 'M4 12a8 6 0 1016 0a8 6 0 10-16 0',
+    ...(Object.fromEntries(SHAPES.map((sh) => [sh.tool, sh.icon])) as Record<'rect' | 'ellipse' | 'line' | 'arrow', string>),
     text: 'M6 6h12M12 6v13M9 19h6',
     note: 'M5 4h14v10l-6 6H5zM13 20v-6h6',
     eraser: 'M8 20h11M5.6 14.4l8-8a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 18H9.2zM10 10l4.5 4.5',
@@ -82,6 +110,10 @@ const LABELS: Record<LabelKey, string> = {
     zoomReset: 'Reset zoom',
     clear: 'Clear board',
     clearConfirm: 'Tap again to clear the board',
+    more: 'More tools',
+    shapes: 'Shapes',
+    moreShapes: 'More shapes',
+    download: 'Download image',
     select: 'Select (V)',
     hand: 'Pan (H)',
     pen: 'Pen (P)',
@@ -133,6 +165,40 @@ function injectStyles(): void {
 
 function icon(path: string): string {
     return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+
+const MORE_ICON =
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>';
+const CHEVRON_ICON =
+    '<svg viewBox="0 0 12 24" width="10" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5l3 3 3-3"/></svg>';
+/** A press this long on a touch screen opens the shapes menu. */
+const LONG_PRESS_MS = 450;
+/** Smallest button size the bar shrinks to on narrow boards before wrapping. */
+const MIN_BUTTON = 26;
+
+/** A button that opens a menu: pointer press toggles it, keys open it with focus inside. */
+function menuButton(label: string, html: string, toggle: (withKeyboard: boolean) => void): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lb-btn';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-haspopup', 'menu');
+    b.setAttribute('aria-expanded', 'false');
+    b.innerHTML = html;
+    b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggle(false);
+    });
+    b.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            e.stopPropagation();
+            toggle(true);
+        }
+    });
+    return b;
 }
 
 function button(label: string, html: string, onClick: () => void): HTMLButtonElement {
@@ -201,24 +267,183 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
     let undoBtn: HTMLButtonElement | null = null;
     let redoBtn: HTMLButtonElement | null = null;
     let zoomLabel: HTMLButtonElement | null = null;
+    let shapeBtn: HTMLButtonElement | null = null;
+    let moreBtn: HTMLButtonElement | null = null;
     let clearArmed = 0;
+    /** Tools in the "⋯" menu, and the shapes in the group, as last rendered. */
+    let menuTools: ToolName[] = [];
+    let groupShapes: (typeof SHAPES)[number][] = [];
+    /** The shape the Shapes button picks: the last one used. */
+    let lastShape: ToolName = isShapeTool(wb.toolId) ? wb.toolId : SHAPES[0].tool;
+
+    const position = () => bar.dataset.pos ?? 'top';
+    const dark = () => wb.theme === 'dark';
+    const moreMenu = new PopupMenu({ root: wb.element, dark, position }, 'lb-menu-list', LABELS.more);
+    const shapesMenu = new PopupMenu({ root: wb.element, dark, position }, 'lb-menu-grid', LABELS.shapes);
 
     const closePanel = () => {
         panel.hidden = true;
         styleBtn?.setAttribute('aria-expanded', 'false');
     };
+    const closeMenus = () => {
+        moreMenu.close(false);
+        shapesMenu.close(false);
+    };
     const separator = () => Object.assign(document.createElement('span'), { className: 'lb-sep' });
+
+    const disarmClear = () => {
+        clearTimeout(clearArmed);
+        clearArmed = 0;
+    };
+
+    const download = async () => {
+        const blob = await wb.exportPNG({ background: wb.theme === 'dark' ? '#121212' : '#ffffff' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'board.png';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    };
+    const startDownload = () => {
+        void download().catch((err) => console.error('liteboard: download failed', err));
+    };
+
+    /** What the "⋯" menu holds right now. */
+    const moreItems = (): MenuItem[] => {
+        const l = labels();
+        const list = options.overflow ?? DEFAULT_OVERFLOW;
+        const items: MenuItem[] = menuTools.map((t) => ({
+            label: l[t],
+            html: icon(ICONS[t]),
+            text: l[t],
+            checked: wb.toolId === t,
+            select: () => wb.setTool(t),
+        }));
+        if (options.download && list.includes('download')) {
+            items.push({ label: l.download, html: icon(ICONS.download), text: l.download, select: startDownload });
+        }
+        if (options.zoom && list.includes('zoom')) {
+            const zoomBy = (factor: number | null) => () => {
+                wb.zoomTo(factor === null ? 1 : wb.camera.zoom * factor);
+                return false;
+            };
+            items.push(
+                { row: 'zoom', label: l.zoomOut, html: icon(ICONS.zoomOut), select: zoomBy(1 / 1.25) },
+                {
+                    row: 'zoom',
+                    label: l.zoomReset,
+                    html: `<span class="lb-zoom-pct">${Math.round(wb.camera.zoom * 100)}%</span>`,
+                    className: 'lb-zoom',
+                    select: zoomBy(null),
+                },
+                { row: 'zoom', label: l.zoomIn, html: icon(ICONS.zoomIn), select: zoomBy(1.25) },
+            );
+        }
+        if (!wb.readOnly && options.clear && list.includes('clear')) {
+            // Two taps, so a stray touch can't wipe the board.
+            const armed = clearArmed !== 0;
+            items.push({
+                label: armed ? l.clearConfirm : l.clear,
+                html: icon(ICONS.clear),
+                text: armed ? l.clearConfirm : l.clear,
+                className: armed ? 'lb-armed' : undefined,
+                select: () => {
+                    if (clearArmed) {
+                        disarmClear();
+                        wb.clear();
+                        return;
+                    }
+                    clearArmed = window.setTimeout(() => {
+                        clearArmed = 0;
+                        moreMenu.refresh();
+                    }, 3000);
+                    return false;
+                },
+            });
+        }
+        return items;
+    };
+
+    const shapeItems = (): MenuItem[] => {
+        const l = labels();
+        return groupShapes.map((sh) => ({
+            label: l[sh.tool],
+            html: icon(sh.icon),
+            checked: sh.tool === lastShape,
+            select: () => wb.setTool(sh.tool),
+        }));
+    };
+
+    /** The Shapes button and the button for its menu, side by side. */
+    const shapesGroup = (): HTMLElement => {
+        const l = labels();
+        const group = document.createElement('span');
+        group.className = 'lb-group';
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', l.shapes);
+        const main = button(l.shapes, icon(ICONS[lastShape]), () => wb.setTool(lastShape));
+        main.classList.add('lb-shape');
+        const chevron = menuButton(l.moreShapes, CHEVRON_ICON, (keyboard) => {
+            if (shapesMenu.isOpenFor(chevron)) shapesMenu.close(keyboard);
+            else {
+                moreMenu.close(false);
+                closePanel();
+                shapesMenu.open(chevron, shapeItems, keyboard);
+            }
+        });
+        chevron.classList.add('lb-chev');
+        // Holding the Shapes button on a touch screen also opens the menu.
+        let timer = 0;
+        main.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'touch') return;
+            clearTimeout(timer);
+            timer = window.setTimeout(() => {
+                moreMenu.close(false);
+                shapesMenu.open(chevron, shapeItems, false);
+            }, LONG_PRESS_MS);
+        });
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
+            main.addEventListener(ev, () => clearTimeout(timer));
+        }
+        shapeBtn = main;
+        group.append(main, chevron);
+        return group;
+    };
 
     const render = () => {
         const l = labels();
         bar.textContent = '';
         toolButtons.clear();
-        styleBtn = undoBtn = redoBtn = zoomLabel = null;
-        const tools = wb.availableTools.filter((t) => !wb.readOnly || VIEW_TOOLS.has(t));
-        for (const t of tools) {
+        closeMenus();
+        disarmClear();
+        styleBtn = undoBtn = redoBtn = zoomLabel = shapeBtn = moreBtn = null;
+        const offered = wb.availableTools.filter((t) => !wb.readOnly || VIEW_TOOLS.has(t));
+        const list: readonly string[] = options.overflow ?? DEFAULT_OVERFLOW;
+        groupShapes = options.groupShapes === false ? [] : SHAPES.filter((sh) => offered.includes(sh.tool));
+        // A lone shape is just a button.
+        if (groupShapes.length < 2) groupShapes = [];
+        if (groupShapes.length > 0 && !groupShapes.some((sh) => sh.tool === lastShape)) {
+            lastShape = groupShapes[0].tool;
+        }
+        const grouped = new Set<ToolName>(groupShapes.map((sh) => sh.tool));
+        menuTools = offered.filter((t) => !isShapeTool(t) && list.includes(t));
+        let groupPlaced = false;
+        let onBar = 0;
+        for (const t of offered) {
+            if (menuTools.includes(t)) continue;
+            if (grouped.has(t)) {
+                if (!groupPlaced) {
+                    bar.appendChild(shapesGroup());
+                    onBar++;
+                }
+                groupPlaced = true;
+                continue;
+            }
             const b = button(l[t], icon(ICONS[t]), () => wb.setTool(t));
             toolButtons.set(t, b);
             bar.appendChild(b);
+            onBar++;
         }
         const editing = !wb.readOnly;
         const extras: HTMLElement[] = [];
@@ -227,6 +452,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
                 panel.hidden = !panel.hidden;
                 sb.setAttribute('aria-expanded', String(!panel.hidden));
                 if (!panel.hidden) {
+                    closeMenus();
                     renderPanel();
                     layout();
                 }
@@ -239,7 +465,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
             redoBtn = button(l.redo, icon(ICONS.redo), () => wb.redo());
             extras.push(undoBtn, redoBtn);
         }
-        if (options.zoom) {
+        if (options.zoom && !list.includes('zoom')) {
             zoomLabel = button(l.zoomReset, '', () => wb.zoomTo(1));
             zoomLabel.classList.add('lb-zoom');
             extras.push(
@@ -248,12 +474,11 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
                 button(l.zoomIn, icon(ICONS.zoomIn), () => wb.zoomTo(wb.camera.zoom * 1.25)),
             );
         }
-        if (editing && options.clear) {
+        if (editing && options.clear && !list.includes('clear')) {
             // Two taps, so a stray touch can't wipe the board.
             const cb = button(l.clear, icon(ICONS.clear), () => {
                 if (clearArmed) {
-                    clearTimeout(clearArmed);
-                    clearArmed = 0;
+                    disarmClear();
                     cb.classList.remove('lb-armed');
                     cb.title = l.clear;
                     wb.clear();
@@ -271,10 +496,26 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
             });
             extras.push(cb);
         }
-        if (extras.length > 0 && tools.length > 0) bar.appendChild(separator());
+        if (options.download && !list.includes('download')) {
+            extras.push(button(l.download, icon(ICONS.download), startDownload));
+        }
+        if (moreItems().length > 0) {
+            const mb = menuButton(l.more, MORE_ICON, (keyboard) => {
+                if (moreMenu.isOpenFor(mb)) moreMenu.close(keyboard);
+                else {
+                    shapesMenu.close(false);
+                    closePanel();
+                    moreMenu.open(mb, moreItems, keyboard, disarmClear);
+                }
+            });
+            mb.classList.add('lb-more');
+            moreBtn = mb;
+            extras.push(mb);
+        }
+        if (extras.length > 0 && onBar > 0) bar.appendChild(separator());
         bar.append(...extras);
         if (!styleBtn) closePanel();
-        bar.hidden = tools.length + extras.length === 0;
+        bar.hidden = onBar + extras.length === 0;
         sync();
         layout();
     };
@@ -396,6 +637,25 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         if (undoBtn) undoBtn.disabled = !wb.canUndo;
         if (redoBtn) redoBtn.disabled = !wb.canRedo;
         if (zoomLabel) zoomLabel.textContent = `${Math.round(wb.camera.zoom * 100)}%`;
+        const l = labels();
+        if (shapeBtn) {
+            // Shows the shape the button picks; pressed while any shape is in use.
+            shapeBtn.setAttribute('aria-pressed', String(isShapeTool(wb.toolId)));
+            shapeBtn.innerHTML = icon(ICONS[lastShape]);
+            const label = `${l.shapes}: ${l[lastShape]}`;
+            shapeBtn.title = label;
+            shapeBtn.setAttribute('aria-label', label);
+        }
+        if (moreBtn) {
+            // A tool from the menu in use: "⋯" shows that tool, so people
+            // can see what is selected.
+            const inMenu = menuTools.includes(wb.toolId);
+            moreBtn.classList.toggle('lb-on', inMenu);
+            moreBtn.innerHTML = inMenu ? icon(ICONS[wb.toolId]) : MORE_ICON;
+            const label = inMenu ? `${l.more} (${l[wb.toolId]})` : l.more;
+            moreBtn.title = label;
+            moreBtn.setAttribute('aria-label', label);
+        }
         bar.classList.toggle('lb-dark', wb.theme === 'dark');
         panel.classList.toggle('lb-dark', wb.theme === 'dark');
     };
@@ -409,14 +669,47 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
                   : 'left';
         bar.dataset.pos = pos;
         panel.dataset.pos = pos;
+        fitRow(pos);
         // Sit beside the toolbar, which wraps to two rows on phones.
         panel.style.bottom = pos === 'bottom' ? `${bar.offsetHeight + 16}px` : '';
         panel.style.top = pos === 'top' ? `${bar.offsetHeight + 16}px` : '';
     };
 
+    /**
+     * Keeps a top or bottom bar on one row on narrow boards (phones):
+     * buttons shrink down to MIN_BUTTON before the bar wraps. Wide boards
+     * keep the normal size.
+     */
+    const fitRow = (pos: string) => {
+        bar.style.removeProperty('--lb-size');
+        bar.classList.remove('lb-tight');
+        if (pos !== 'top' && pos !== 'bottom') return;
+        const room = wb.element.clientWidth - 16;
+        if (room <= 0) return;
+        // Measured on one row, at the normal size.
+        bar.classList.add('lb-measure');
+        const natural = bar.scrollWidth;
+        if (natural <= room) {
+            bar.classList.remove('lb-measure');
+            return;
+        }
+        bar.classList.add('lb-tight');
+        const tight = bar.scrollWidth;
+        bar.classList.remove('lb-measure');
+        const buttons = bar.querySelectorAll('.lb-btn:not(.lb-chev)').length;
+        const base = parseFloat(getComputedStyle(bar).getPropertyValue('--lb-size')) || 40;
+        // Everything that is not a button keeps its width.
+        const fixed = tight - buttons * base;
+        const size = Math.floor((room - fixed) / buttons);
+        bar.style.setProperty('--lb-size', `${Math.max(MIN_BUTTON, Math.min(base, size))}px`);
+    };
+
     const offs = [
-        wb.on('tool', () => {
+        wb.on('tool', (t) => {
+            if (isShapeTool(t) && groupShapes.some((sh) => sh.tool === t)) lastShape = t;
             sync();
+            moreMenu.refresh();
+            shapesMenu.refresh();
             if (!panel.hidden) renderPanel();
         }),
         wb.on('selection', () => {
@@ -428,6 +721,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         wb.on('theme', sync),
         wb.on('camera', () => {
             if (zoomLabel) sync();
+            // The zoom level shown in "⋯".
+            if (moreMenu.isOpen && options.zoom) moreMenu.refresh();
         }),
         wb.on('readOnly', render),
         wb.on('tools', render),
@@ -454,6 +749,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         destroy() {
             offs.forEach((off) => off());
             clearTimeout(clearArmed);
+            moreMenu.destroy();
+            shapesMenu.destroy();
             document.removeEventListener('pointerdown', onOutside, true);
             ro.disconnect();
             bar.remove();

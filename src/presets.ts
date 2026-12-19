@@ -6,11 +6,11 @@ import type { WhiteboardOptions } from './whiteboard';
  *   createWhiteboard(el, { ...presets.teaching, theme: 'dark' })
  */
 export const presets = {
-    /** Every default tool (all but `embed`, which is opt-in). */
+    /** Every tool. */
     full: {},
-    /** Teaching: thin pen by default, shapes, text, notes, laser. */
+    /** Teaching: thin pen by default, shapes, text, notes, laser, web embeds. */
     teaching: {
-        tools: ['select', 'hand', 'pen', 'eraser', 'line', 'arrow', 'rect', 'ellipse', 'text', 'note', 'laser'],
+        tools: ['select', 'hand', 'pen', 'eraser', 'line', 'arrow', 'rect', 'ellipse', 'text', 'note', 'laser', 'embed'],
         style: { strokeWidth: 1 },
         penResetsWidth: true,
     },
