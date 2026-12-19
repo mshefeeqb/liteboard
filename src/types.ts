@@ -34,8 +34,8 @@ export interface Element {
     /** text, note: line alignment, when not left. */
     ta?: 'center' | 'right';
     /**
-     * rect only: the box is a video (see `video.ts`): `youtube:<id>` or
-     * `vimeo:<id>`. Never a URL.
+     * rect only: the box is a video or web embed (see `embed.ts`), e.g.
+     * `youtube:<id>` or `gslides:<id>`. Never a URL.
      */
     vid?: string;
     /** Creation order: (z, id) sorts elements bottom to top. */
@@ -65,7 +65,9 @@ export type ToolName =
     | 'text'
     | 'note'
     | 'eraser'
-    | 'laser';
+    | 'laser'
+    /** Web embed: a box showing a page from the trusted list (see `embed.ts`). */
+    | 'embed';
 
 export type Theme = 'light' | 'dark';
 

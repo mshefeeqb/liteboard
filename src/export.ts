@@ -14,6 +14,7 @@ import {
     wrapText,
 } from './render/draw';
 import type { Element, Rect, Theme } from './types';
+import { isVideoKind, parseEmbedSrc } from './embed';
 import { playButton, VIDEO_FILL } from './video';
 
 export interface ExportOptions {
@@ -124,13 +125,19 @@ export function exportSVG(elements: readonly Element[], opts: ExportOptions = {}
             }
             case 'rect':
                 if (el.vid !== undefined) {
-                    // Placeholder with a play symbol; exports never embed players.
+                    // Placeholder with a play (or open) symbol; exports never
+                    // embed players, pages or links.
                     const b = playButton(el);
                     const t = b.r * 0.42;
+                    const src = parseEmbedSrc(el.vid);
+                    const glyph =
+                        !src || isVideoKind(src)
+                            ? `<path d="M${b.x - t * 0.7} ${b.y - t}L${b.x + t} ${b.y}L${b.x - t * 0.7} ${b.y + t}Z" fill="${VIDEO_FILL}"/>`
+                            : `<path d="M${b.x - t} ${b.y + t}L${b.x + t} ${b.y - t}M${b.x - t * 0.1} ${b.y - t}H${b.x + t}V${b.y + t * 0.1}" fill="none" stroke="${VIDEO_FILL}" stroke-width="${Math.max(1, b.r * 0.12)}" stroke-linecap="round" stroke-linejoin="round"/>`;
                     out.push(
                         `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${Math.min(8, el.w / 8, el.h / 8)}" fill="${VIDEO_FILL}"/>`,
                         `<circle cx="${b.x}" cy="${b.y}" r="${b.r}" fill="#ffffff" fill-opacity="0.92"/>`,
-                        `<path d="M${b.x - t * 0.7} ${b.y - t}L${b.x + t} ${b.y}L${b.x - t * 0.7} ${b.y + t}Z" fill="${VIDEO_FILL}"/>`,
+                        glyph,
                     );
                     break;
                 }

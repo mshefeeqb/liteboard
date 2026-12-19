@@ -6,7 +6,7 @@ import type { WhiteboardOptions } from './whiteboard';
  *   createWhiteboard(el, { ...presets.teaching, theme: 'dark' })
  */
 export const presets = {
-    /** Every tool. */
+    /** Every default tool (all but `embed`, which is opt-in). */
     full: {},
     /** Teaching: thin pen by default, shapes, text, notes, laser. */
     teaching: {

@@ -1,7 +1,8 @@
 import { encodeScene } from '../model/codec';
 import { relativePoints, round1 } from '../model/geometry';
 import type { Element, Scene } from '../types';
-import { parseVideoUrl, VIDEO_FILL } from '../video';
+import { parseEmbedUrl } from '../embed';
+import { VIDEO_FILL } from '../video';
 
 /** The parts of an Excalidraw element the import reads. */
 interface ExcalidrawElement {
@@ -113,8 +114,9 @@ function convert(el: ExcalidrawElement, z: number): Element | null {
         }
         case 'embeddable':
         case 'iframe': {
-            // An embedded YouTube or Vimeo link; other embeds are dropped.
-            const vid = typeof el.link === 'string' ? parseVideoUrl(el.link) : null;
+            // An embedded link from the trusted list (see embed.ts); other
+            // embeds are dropped.
+            const vid = typeof el.link === 'string' ? parseEmbedUrl(el.link) : null;
             if (!vid || !finite(el.width) || !finite(el.height)) return null;
             return {
                 ...base,

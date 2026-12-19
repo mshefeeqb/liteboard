@@ -11,6 +11,9 @@ import { LASER_CURSOR, penCursor } from './cursors';
 import { Renderer } from './render/renderer';
 import { RemoteLayer } from './live';
 import { TextEditor } from './text-editor';
+import { checkEmbedLink, parseEmbedSrc } from './embed';
+import { DEFAULT_EMBED_LABELS, EmbedDialog, type EmbedLabels } from './embed-dialog';
+import { embedTool } from './tools/embed';
 import { eraserTool } from './tools/eraser';
 import { handTool } from './tools/hand';
 import { laserTool } from './tools/laser';
@@ -36,6 +39,7 @@ import {
     ImageCache,
     parseVideoSrc,
     parseVideoUrl,
+    VIDEO_FILL,
     playableVideoAt,
     type ContentVideo,
 } from './video';
@@ -53,7 +57,16 @@ export const ALL_TOOLS: readonly ToolName[] = [
     'note',
     'eraser',
     'laser',
+    'embed',
 ];
+
+/**
+ * Tools offered when none are named: all but `embed`, which a host turns on
+ * for the people who may add web pages to the board.
+ */
+export const DEFAULT_TOOLS: readonly ToolName[] = ALL_TOOLS.filter((t) => t !== 'embed');
+
+export type { EmbedLabels };
 
 /** Tools that change nothing, so they stay available when read-only. */
 const VIEW_TOOLS: ReadonlySet<ToolName> = new Set(['hand', 'laser']);
@@ -88,7 +101,7 @@ export interface WhiteboardOptions {
     scene?: Scene | null;
     theme?: Theme;
     readOnly?: boolean;
-    /** Tools offered, in toolbar order. Default: all. */
+    /** Tools offered, in toolbar order. Default: all but `embed` (DEFAULT_TOOLS). */
     tools?: readonly ToolName[];
     /** Starting tool. Default 'pen'. */
     tool?: ToolName;
@@ -116,6 +129,8 @@ export interface WhiteboardOptions {
      * embeds in the underlay, and video boxes from imported boards.
      */
     video?: VideoOptions;
+    /** Text in the web embed tool's paste dialog, e.g. for translation. */
+    embedLabels?: Partial<EmbedLabels>;
 }
 
 export interface WhiteboardEvents {
@@ -166,6 +181,7 @@ export class Whiteboard {
     private renderer: Renderer;
     private editor: TextEditor;
     private video: VideoPlayer;
+    private embedDialog: EmbedDialog;
     private thumbnails: ImageCache | undefined;
     /** A press on a play target; it plays if released as a tap. */
     private videoTap: { target: VideoTarget; pointerId: number; x: number; y: number } | null =
@@ -213,7 +229,7 @@ export class Whiteboard {
         this.boardIdValue = opts.boardId;
         this.currentStyle = { ...DEFAULT_STYLE, ...opts.style };
         this.gestures = { pinchZoom: true, twoFingerPan: true, wheel: 'pan', ...opts.gestures };
-        this.toolList = (opts.tools ?? ALL_TOOLS).filter((t) => ALL_TOOLS.includes(t));
+        this.toolList = (opts.tools ?? DEFAULT_TOOLS).filter((t) => ALL_TOOLS.includes(t));
         if (this.toolList.length === 0) this.toolList = ['pen'];
         const initial = opts.tool ?? 'pen';
         this.toolName = this.toolList.includes(initial) ? initial : this.toolList[0];
@@ -284,6 +300,11 @@ export class Whiteboard {
             size: () => ({ width: this.renderer.width, height: this.renderer.height }),
             changed: (key) => this.events.emit('video', key),
         });
+        this.embedDialog = new EmbedDialog({
+            root,
+            theme: () => this.themeName,
+            labels: () => ({ ...DEFAULT_EMBED_LABELS, ...this.opts.embedLabels }),
+        });
 
         const ctx = this.toolContext();
         this.tools.set('select', this.contentVideoHover(selectTool(ctx)));
@@ -291,6 +312,15 @@ export class Whiteboard {
         this.tools.set('pen', penTool(ctx));
         this.tools.set('eraser', eraserTool(ctx));
         this.tools.set('laser', laserTool(ctx));
+        this.tools.set(
+            'embed',
+            embedTool(ctx, (box, done) =>
+                this.embedDialog.open((link) => {
+                    const added = this.addEmbed(link, box);
+                    return 'error' in added ? added.error : null;
+                }, done),
+            ),
+        );
         for (const t of ['line', 'arrow', 'rect', 'ellipse'] as const) {
             this.tools.set(t, shapeTool(ctx, t));
         }
@@ -368,6 +398,7 @@ export class Whiteboard {
         if (!this.toolList.includes(name) || name === this.toolName) return;
         if (this.readOnlyFlag && !VIEW_TOOLS.has(name)) return;
         this.editor.commit();
+        this.embedDialog.close();
         this.cancelToolAction();
         this.tool.deactivate?.();
         this.toolName = name;
@@ -392,6 +423,7 @@ export class Whiteboard {
         this.toolList = next;
         if (!next.includes(this.toolName)) {
             const fallback = this.readOnlyFlag ? next.find((t) => VIEW_TOOLS.has(t)) : next[0];
+            this.embedDialog.close();
             this.cancelToolAction();
             this.tool.deactivate?.();
             this.toolName = fallback ?? next[0];
@@ -527,6 +559,7 @@ export class Whiteboard {
         this.readOnlyFlag = readOnly;
         if (readOnly) {
             this.editor.commit();
+            this.embedDialog.close();
             this.setSelection([]);
             if (!VIEW_TOOLS.has(this.toolName)) {
                 this.cancelToolAction();
@@ -624,6 +657,7 @@ export class Whiteboard {
     load(boardId: string | undefined, scene?: Scene | null): void {
         this.editor.commit();
         this.cancelToolAction();
+        this.embedDialog.close();
         this.video.close();
         this.thumbnails?.clear();
         this.store.reset();
@@ -718,10 +752,36 @@ export class Whiteboard {
         return this.video.openId;
     }
 
+    /**
+     * Adds a web embed for a link from the trusted list (see `checkEmbedLink`)
+     * as one undoable step, and selects it. `box` defaults to a 16:9 box in
+     * the middle of the screen. Returns the new element's id, or why the link
+     * can't be embedded. Works whether or not the `embed` tool is offered:
+     * hosts decide who may call it.
+     */
+    addEmbed(link: string, box?: Rect): { id: string } | { error: string } {
+        if (this.readOnlyFlag) return { error: 'This board is view only.' };
+        const checked = checkEmbedLink(link);
+        if ('error' in checked) return checked;
+        const view = this.viewport;
+        const w = box?.w ?? round1(view.w * 0.6);
+        const h = box?.h ?? round1((w * 9) / 16);
+        const at = box ?? { x: round1(view.x + (view.w - w) / 2), y: round1(view.y + (view.h - h) / 2) };
+        this.editor.commit();
+        const [el] = this.history.commit([
+            { id: nanoid(), t: 'rect', x: at.x, y: at.y, w, h, c: VIDEO_FILL, fill: VIDEO_FILL, sw: 1, vid: checked.vid },
+        ]);
+        if (this.toolList.includes('select')) this.setTool('select');
+        else this.embedDialog.close();
+        this.setSelection([el.id]);
+        return { id: el.id };
+    }
+
     /** Saves open text, then removes the board and every listener. */
     destroy(): void {
         clearTimeout(this.underlayTimer);
         this.video.destroy();
+        this.embedDialog.close();
         this.thumbnails?.destroy();
         this.editor.commit();
         this.resizeObserver.disconnect();
@@ -999,7 +1059,7 @@ export class Whiteboard {
     }
 
     private elementTarget(el: Element): VideoTarget | null {
-        const src = parseVideoSrc(el.vid);
+        const src = parseEmbedSrc(el.vid);
         if (!src) return null;
         const id = el.id;
         return {
@@ -1075,6 +1135,12 @@ export class Whiteboard {
     }
 
     private onPointerDown = (e: PointerEvent) => {
+        if (this.embedDialog.isOpen) {
+            // A press beside the paste dialog just closes it.
+            e.preventDefault();
+            this.embedDialog.close();
+            return;
+        }
         if (this.editor.isOpen) {
             // A tap outside the text box just closes it.
             this.editor.commit();

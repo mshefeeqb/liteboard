@@ -1,6 +1,7 @@
 import { getStroke } from 'perfect-freehand';
 import type { Element, Theme } from '../types';
-import { parseVideoSrc, playButton, VIDEO_FILL, videoLabel, videoThumbnailUrl } from '../video';
+import { embedDetail, embedLabel, isVideoKind, parseEmbedSrc } from '../embed';
+import { playButton, VIDEO_FILL, videoThumbnailUrl } from '../video';
 import { inkColor } from './color';
 
 export { inkColor };
@@ -249,18 +250,19 @@ export function drawElement(
 }
 
 /**
- * A video's placeholder: a dark box, the thumbnail if there is one, a play
- * button and the source's name. Drawn in the element's own coordinates.
- * Nothing is fetched for it except, optionally, a small thumbnail.
+ * A video or embed placeholder: a dark box, the thumbnail if there is one,
+ * a play (or open) button, and the provider's name with the page's title or
+ * site. Drawn in the element's own coordinates. Nothing is fetched for it
+ * except, optionally, a small YouTube thumbnail.
  */
 function drawVideo(ctx: CanvasRenderingContext2D, el: Element, opts: DrawOptions): void {
     const { w, h } = el;
-    const src = parseVideoSrc(el.vid);
+    const src = parseEmbedSrc(el.vid);
     const r = Math.min(8, w / 8, h / 8);
     ctx.fillStyle = VIDEO_FILL;
     roundRect(ctx, 0, 0, w, h, r);
     ctx.fill();
-    const thumbUrl = src && opts.image ? videoThumbnailUrl(src) : null;
+    const thumbUrl = src && isVideoKind(src) && opts.image ? videoThumbnailUrl(src) : null;
     const thumb = thumbUrl ? opts.image!(thumbUrl) : null;
     if (thumb) {
         ctx.save();
@@ -280,26 +282,60 @@ function drawVideo(ctx: CanvasRenderingContext2D, el: Element, opts: DrawOptions
     ctx.arc(cx, cy, b.r, 0, Math.PI * 2);
     ctx.fillStyle = src ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.35)';
     ctx.fill();
-    ctx.beginPath();
     const t = b.r * 0.42;
-    ctx.moveTo(cx - t * 0.7, cy - t);
-    ctx.lineTo(cx + t, cy);
-    ctx.lineTo(cx - t * 0.7, cy + t);
-    ctx.closePath();
-    ctx.fillStyle = VIDEO_FILL;
-    ctx.fill();
+    if (!src || isVideoKind(src)) {
+        // Play.
+        ctx.beginPath();
+        ctx.moveTo(cx - t * 0.7, cy - t);
+        ctx.lineTo(cx + t, cy);
+        ctx.lineTo(cx - t * 0.7, cy + t);
+        ctx.closePath();
+        ctx.fillStyle = VIDEO_FILL;
+        ctx.fill();
+    } else {
+        // Open: an arrow out of a corner.
+        ctx.beginPath();
+        ctx.moveTo(cx - t, cy + t);
+        ctx.lineTo(cx + t, cy - t);
+        ctx.moveTo(cx - t * 0.1, cy - t);
+        ctx.lineTo(cx + t, cy - t);
+        ctx.lineTo(cx + t, cy + t * 0.1);
+        ctx.strokeStyle = VIDEO_FILL;
+        ctx.lineWidth = Math.max(1, b.r * 0.12);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+    }
     const fs = Math.min(18, Math.max(8, Math.min(w, h) * 0.07));
     if (h > fs * 3) {
-        const label = src ? videoLabel(src) : 'Unsupported video';
+        const name = src ? embedLabel(src) : 'Unsupported embed';
+        const detail = src && !isVideoKind(src) ? embedDetail(src) : '';
         ctx.font = textFont(fs, DEFAULT_FONT);
         ctx.textBaseline = 'bottom';
         const pad = fs * 0.6;
-        const tw = ctx.measureText(label).width;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-        ctx.fillRect(pad * 0.5, h - fs - pad * 1.5, tw + pad, fs + pad);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(label, pad, h - pad);
+        const maxW = w - pad * 2;
+        const label = fitText(ctx, detail ? `${name} · ${detail}` : name, maxW);
+        if (label) {
+            const tw = ctx.measureText(label).width;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+            ctx.fillRect(pad * 0.5, h - fs - pad * 1.5, tw + pad, fs + pad);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(label, pad, h - pad);
+        }
     }
+}
+
+/** `text` cut with an ellipsis to fit `max` pixels, or '' if nothing fits. */
+function fitText(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+    if (ctx.measureText(text).width <= max) return text;
+    let lo = 0;
+    let hi = text.length;
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (ctx.measureText(`${text.slice(0, mid)}…`).width <= max) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo > 0 ? `${text.slice(0, lo)}…` : '';
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

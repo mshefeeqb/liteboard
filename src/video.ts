@@ -2,9 +2,9 @@ import { hitTest } from './model/geometry';
 import type { Element, Point } from './types';
 
 /**
- * Videos that come with the content: YouTube and Vimeo embeds in the
- * host's underlay (marked `data-lb-video`), and video boxes imported from
- * old Excalidraw boards. The board plays them; it has no way to add one.
+ * Videos: YouTube and Vimeo embeds in the host's underlay (marked
+ * `data-lb-video`), and video boxes, which the `embed` tool adds and old
+ * Excalidraw boards bring. Other web embeds share the box (see `embed.ts`).
  *
  * A video box is a `rect` element with a `vid` field, so clients that
  * predate videos still load the board and show a dark box in its place
