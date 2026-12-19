@@ -275,9 +275,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
     /** What the Shapes and "⋯" buttons last showed, so sync() only redraws on change. */
     let shapeShown = '';
     let moreShown = '';
-    /** The width and button count fitRow last sized for, and the bar's normal button size. */
+    /** The width, button count and pointer kind fitRow last sized for. */
     let fitted = '';
-    let baseSize = 0;
     /** Tools in the "⋯" menu, and the shapes in the group, as last rendered. */
     let menuTools: ToolName[] = [];
     let groupShapes: (typeof SHAPES)[number][] = [];
@@ -426,7 +425,6 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         disarmClear();
         clearTimeout(longPress);
         shapeShown = moreShown = fitted = '';
-        baseSize = 0;
         styleBtn = undoBtn = redoBtn = zoomLabel = shapeBtn = moreBtn = null;
         const offered = wb.availableTools.filter((t) => !wb.readOnly || VIEW_TOOLS.has(t));
         const list: readonly string[] = options.overflow ?? DEFAULT_OVERFLOW;
@@ -702,7 +700,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         const width = wb.element.clientWidth;
         const buttons = bar.querySelectorAll('.lb-btn:not(.lb-chev)').length;
         // Most resize ticks change nothing the bar cares about.
-        const key = `${pos}|${width}|${buttons}`;
+        const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+        const key = `${pos}|${width}|${buttons}|${coarse}`;
         if (key === fitted) return;
         fitted = key;
         bar.style.removeProperty('--lb-size');
@@ -722,7 +721,8 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
         bar.classList.add('lb-tight');
         const tight = bar.scrollWidth;
         bar.classList.remove('lb-measure');
-        if (!baseSize) baseSize = parseFloat(getComputedStyle(bar).getPropertyValue('--lb-size')) || 40;
+        // Read each time: the host's CSS may set its own size per breakpoint.
+        const baseSize = parseFloat(getComputedStyle(bar).getPropertyValue('--lb-size')) || 40;
         // Everything that is not a button keeps its width.
         const fixed = tight - buttons * baseSize;
         const size = Math.floor((room - fixed) / buttons);
