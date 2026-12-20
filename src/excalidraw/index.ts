@@ -1,5 +1,5 @@
 import { encodeScene } from '../model/codec';
-import { relativePoints, round1 } from '../model/geometry';
+import { isClosed, relativePoints, round1 } from '../model/geometry';
 import type { Element, Scene } from '../types';
 import { parseEmbedUrl } from '../embed';
 import { VIDEO_FILL } from '../video';
@@ -25,6 +25,10 @@ interface ExcalidrawElement {
     /** 1 Virgil, 5 Excalifont: hand-drawn; 2 Helvetica, 6 Nunito, 7 Lilita One: normal; 3 Cascadia, 8 Comic Shanns: code. */
     fontFamily?: number;
     textAlign?: string;
+    /** arrow: a head at the start too (any kind becomes our one head). */
+    startArrowhead?: string | null;
+    /** arrow: null when the end has no head. */
+    endArrowhead?: string | null;
     /** embeddable, iframe: the embedded page. */
     link?: string | null;
 }
@@ -72,6 +76,17 @@ function convert(el: ExcalidrawElement, z: number): Element | null {
             ) {
                 out.pr = el.pressures.map((p) => Math.round(Math.min(1, Math.max(0, p)) * 255));
             }
+            if (t === 'arrow' && el.startArrowhead) {
+                if (el.endArrowhead === null) {
+                    // A head at the start only: the same arrow, drawn the other way.
+                    const p = out.pts!;
+                    const rev: number[] = [];
+                    for (let i = p.length - 2; i >= 0; i -= 2) rev.push(p[i], p[i + 1]);
+                    out.pts = rev;
+                } else out.ah = 2;
+            }
+            // A closed line is a polygon, which keeps its fill.
+            if (t === 'line' && isClosed(out)) Object.assign(out, fill);
             return out;
         }
         case 'diamond': {
@@ -83,7 +98,8 @@ function convert(el: ExcalidrawElement, z: number): Element | null {
                 [0, h / 2],
                 [w / 2, 0],
             ];
-            return { ...base, t: 'line', ...relativePoints(absolute(pts)) };
+            // Our diamond: a closed line, like the toolbar's.
+            return { ...base, ...fill, t: 'line', ...relativePoints(absolute(pts)) };
         }
         case 'rectangle':
         case 'ellipse':

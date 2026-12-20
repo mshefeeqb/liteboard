@@ -24,6 +24,13 @@ const TOOL_LABELS: Record<ToolName, string> = {
     arrow: 'Arrow',
     rect: 'Rectangle',
     ellipse: 'Ellipse',
+    diamond: 'Diamond',
+    triangle: 'Triangle',
+    righttriangle: 'Right triangle',
+    pentagon: 'Pentagon',
+    hexagon: 'Hexagon',
+    star: 'Star',
+    doublearrow: 'Double arrow',
     text: 'Text',
     note: 'Sticky note',
     eraser: 'Eraser',
@@ -49,7 +56,7 @@ interface State {
 export function mountFeatures(button: HTMLElement, wb: Whiteboard, toolbar: Toolbar): void {
     const state: State = {
         tools: [...wb.availableTools],
-        toolbar: { position: 'auto', style: true, undo: true, zoom: false, clear: false },
+        toolbar: { position: 'top', style: true, undo: true, zoom: true, clear: true },
         gestures: { pinchZoom: true, twoFingerPan: true },
         font: 'System',
     };

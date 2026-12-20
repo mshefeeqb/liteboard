@@ -3,7 +3,7 @@
 A lightweight, fast whiteboard you can embed in any web app. Built for slow
 networks and low-end tablets and phones. MIT licensed.
 
-- **Small:** about 16 KB brotli for the core, 19 KB with the toolbar and 5 KB
+- **Small:** about 26 KB brotli for the core, 32 KB with the toolbar and 6 KB
   more for live sync,
   including its one dependency
   ([perfect-freehand](https://github.com/steveruizok/perfect-freehand)).
@@ -79,7 +79,7 @@ component is marked `'use client'` for the Next.js app router.
 | `scene` | — | Board to show (`getScene()` output). |
 | `theme` | `'light'` | `'light'` or `'dark'`. Black ink is drawn light on dark boards. |
 | `readOnly` | `false` | Only pan and the laser pointer remain. |
-| `tools` | all but `embed` | Any of `select hand pen line arrow rect ellipse text note eraser laser embed`, in toolbar order. `embed` is opt-in: see [Web embeds](#web-embeds). |
+| `tools` | all | Any of `select hand pen line arrow doublearrow rect ellipse diamond triangle righttriangle pentagon hexagon star text note eraser laser embed`, in toolbar order. |
 | `tool` | `'pen'` | Starting tool. |
 | `style` | `{ color: '#1e1e1e', strokeWidth: 2, fontSize: 20, fontFamily: 'hand', textAlign: 'left', noteColor: '#ffec99' }` | Starting style. |
 | `penResetsWidth` | `false` | Choosing the pen resets the width to `style.strokeWidth`. |
@@ -113,7 +113,7 @@ toolbar.update({ zoom: true });
 | Preset | Tools |
 | --- | --- |
 | `full` | everything |
-| `teaching` | select, pan, pen (thin by default), eraser, line, arrow, rectangle, ellipse, text, sticky note, laser |
+| `teaching` | select, pan, pen (thin by default), eraser, line, arrow, rectangle, ellipse, text, sticky note, laser, web embed |
 | `simple` | pen, eraser, laser: for phones and young learners |
 | `viewer` | pan and laser, read-only |
 
@@ -123,10 +123,50 @@ toolbar.update({ zoom: true });
 | `undo` | `true` | Undo and redo buttons |
 | `zoom` | `false` | Zoom out, level (tap to reset), zoom in |
 | `clear` | `false` | Clear board, which asks for a second tap |
+| `download` | `false` | "Download image": a PNG of the drawing |
+| `overflow` | `DEFAULT_OVERFLOW` | What goes in the "⋯" menu: sticky note, web embed, download, zoom, clear. Items the board doesn't offer are skipped; `[]` puts everything on the bar |
+| `groupShapes` | `true` | One "Shapes" button for all the shapes the board offers (see below) |
 | `colors`, `widths`, `noteColors` | built in | Choices offered in the panel |
 | `fontSizes` | `[16, 20, 28, 36]` | Text sizes offered as S, M, L, XL |
 | `labels` | English | Tooltips, e.g. for translation |
 | `position` | `'auto'` | `'left'`, `'top'`, `'bottom'`, or auto (bottom on narrow boards) |
+
+**Layout.** Select, pan, pen, eraser, Shapes, text and laser stay on the
+bar with the style button, undo and redo. The rarer tools and extras live
+in "⋯", which shows the chosen tool's icon (highlighted) while one of its
+tools is in use. The split is fixed: it does not change with the board's
+width. On narrow boards a top or bottom bar shrinks its buttons (down to
+26 px) to stay on one row. Menus open with a click, Enter, Space or ↓,
+move with the arrow keys, Home and End, and close on a choice, Escape,
+Tab or a press elsewhere. Keyboard shortcuts work as before.
+
+**Shapes.** The Shapes button draws the last shape used; the narrow button
+beside it (or holding the Shapes button on a touch screen) opens a grid of
+all of them, four to a row: rectangle, ellipse, diamond, triangle, right
+triangle, pentagon, hexagon, star, line, arrow and double arrow. Shortcuts
+(R, O, D, L, A) pick a shape and update the button; the others have none.
+Shift keeps a shape regular while drawing (square, circle, equilateral
+triangle, regular pentagon and hexagon) and snaps lines to 15°.
+
+Polygons (diamond, triangles, pentagon, hexagon, star) are stored as a
+closed `line`: its last point is its first. They take the fill style,
+select by their inside, erase by their outline (or anywhere inside when
+filled, like boxes), and resize and export like any line. A double arrow
+is an `arrow` with `ah: 2`. Clients from before these shapes (v0.1.6 and
+earlier) load such boards and draw the true outlines; they leave out a
+polygon's fill and draw a double arrow with one head. If such a client
+edits a double arrow (moves, resizes, recolours it), the saved arrow loses
+its second head for everyone; update every client together.
+
+Shapes come from one registry (`src/shapes.ts`): a new shape is one entry
+(tool, element type, optional shortcut, icon, and for a polygon its
+corners). It must draw an element type that already exists. Clients that
+predate a new element type reject the whole board when they meet it, so a
+new kind of shape has to be stored as an existing type, with an optional
+trailing field that old clients skip if it needs one (as web embeds are a
+`rect` with `vid`), and look acceptable when drawn as that plain type.
+Axes (two crossing arrows) are not offered: they would need two elements
+moved as one.
 
 In React, `tools`, `toolbar`, `gestures` and `fontFamily` props update live.
 The demo's **Features** button lets you try every switch and copy the
@@ -308,9 +348,18 @@ own copy.
 
 The `embed` tool adds a box that shows a page from a fixed list of trusted
 sites, like Excalidraw's embeddable. Drag out a box (or tap for a 16:9
-one), paste a link, and everyone on the board sees it. It is not in the
-default tool list: offer it only to the people who may add pages
-(`tools: [...DEFAULT_TOOLS, 'embed']`), or call `wb.addEmbed(link)`.
+one), paste a link, and everyone on the board sees it. It is in the
+default tools and the `teaching` preset: anyone who can draw can add an
+embed. Leave it out of `tools` to turn it off (or offer it only to some
+users), or call `wb.addEmbed(link)` from your own UI.
+
+The trusted list limits the **site, not the content**: anyone who can draw
+can show any public Google file or Form, any YouTube or Vimeo video, or any
+Desmos, GeoGebra or PhET page or Wikipedia article. Frames are sandboxed
+and can't navigate the board, and Google files can't open popups; but a
+Google Form inside the board can still be filled in and sent to whoever
+made it. If your users must not show each other arbitrary content, keep
+the tool to the people who should.
 
 - **Trusted list only:** YouTube and Vimeo videos; Google Docs, Slides,
   Sheets, Forms and Drive files (shared as "Anyone with the link", or
@@ -330,8 +379,8 @@ default tool list: offer it only to the people who may add pages
   is their own. The box moves, resizes, deletes, undoes and syncs like any
   shape.
 - **Sandbox per kind:** scripts and the provider's own origin for all;
-  popups (escaping the sandbox) for videos and Google files; forms only
-  for Google Forms; never top navigation, downloads or modals. Video frames
+  popups (escaping the sandbox) for videos only; forms only for Google
+  Forms; never top navigation, downloads or modals. Video frames
   get the board's origin as referrer (YouTube needs it); others get none.
 - **CSP:** allow `EMBED_FRAME_ORIGINS` in `frame-src` (YouTube no-cookie,
   `player.vimeo.com`, `docs.google.com`, `drive.google.com`,
@@ -350,8 +399,10 @@ import { fromExcalidraw } from 'liteboard/excalidraw';
 wb.load(boardId, fromExcalidraw(excalidrawJson));
 ```
 
-This converts pen strokes, lines, arrows, rectangles, ellipses, diamonds,
-text and embedded YouTube or Vimeo videos. Rotation and images are not
+This converts pen strokes, lines, arrows (double-headed ones too),
+rectangles, ellipses, diamonds (as liteboard diamonds, with their fill),
+closed lines (as polygons, with their fill), text and embedded YouTube or
+Vimeo videos. Rotation and images are not
 carried over.
 
 ## Input

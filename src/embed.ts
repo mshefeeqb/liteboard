@@ -519,8 +519,8 @@ export function isVideoKind(s: EmbedSource): s is VideoSource {
 
 /**
  * The frame's sandbox. Every provider here needs scripts and its own
- * origin. Videos and Google files may open their own links in a new tab
- * (popups); Google Forms also submits a form. Nothing may navigate the
+ * origin. Videos may open their own links in a new tab (popups); Google
+ * files may not. Google Forms also submits a form. Nothing may navigate the
  * board's page, download, or open a modal dialog.
  */
 export function embedSandbox(s: EmbedSource): string {
@@ -530,13 +530,12 @@ export function embedSandbox(s: EmbedSource): string {
         case 'vimeo':
             return `${base} allow-presentation allow-popups allow-popups-to-escape-sandbox`;
         case 'gform':
-            return `${base} allow-forms allow-popups allow-popups-to-escape-sandbox`;
-        case 'gdoc':
-        case 'gslides':
-        case 'gsheet':
-        case 'gdrive':
-            return `${base} allow-popups allow-popups-to-escape-sandbox`;
+            return `${base} allow-forms`;
         default:
+            // Google files get no popups: anyone who can draw can add one,
+            // and a link inside a shared file must not open an unsandboxed
+            // tab. The box's own "open in new tab" button (a fixed Google
+            // URL) is the way out.
             return base;
     }
 }

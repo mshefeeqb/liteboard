@@ -2,7 +2,7 @@ import { clampZoom, fitRect, panBy, sceneToScreen, screenToScene, viewportRect, 
 import { Emitter } from './emitter';
 import { exportPNG, exportSVG, type ExportOptions } from './export';
 import { decodeScene, encodeScene } from './model/codec';
-import { elementBounds, nanoid, round1, unionRect } from './model/geometry';
+import { elementBounds, isClosed, nanoid, round1, unionRect } from './model/geometry';
 import { History } from './model/history';
 import { Store } from './model/store';
 import { inkColor } from './render/color';
@@ -19,6 +19,7 @@ import { handTool } from './tools/hand';
 import { laserTool } from './tools/laser';
 import { penTool } from './tools/pen';
 import { selectTool } from './tools/select';
+import { SHAPES } from './shapes';
 import { shapeTool } from './tools/shape';
 import { isHover, type Tool, type ToolContext, type ToolPointer } from './tools/types';
 import type {
@@ -53,6 +54,13 @@ export const ALL_TOOLS: readonly ToolName[] = [
     'arrow',
     'rect',
     'ellipse',
+    'diamond',
+    'triangle',
+    'righttriangle',
+    'pentagon',
+    'hexagon',
+    'star',
+    'doublearrow',
     'text',
     'note',
     'eraser',
@@ -61,10 +69,11 @@ export const ALL_TOOLS: readonly ToolName[] = [
 ];
 
 /**
- * Tools offered when none are named: all but `embed`, which a host turns on
- * for the people who may add web pages to the board.
+ * Tools offered when none are named: all of them. Web embeds only accept
+ * pages from the trusted list (see `embed.ts`), so anyone who can draw may
+ * add one.
  */
-export const DEFAULT_TOOLS: readonly ToolName[] = ALL_TOOLS.filter((t) => t !== 'embed');
+export const DEFAULT_TOOLS: readonly ToolName[] = ALL_TOOLS;
 
 export type { EmbedLabels };
 
@@ -75,14 +84,11 @@ const SHORTCUTS: Record<string, ToolName> = {
     v: 'select',
     h: 'hand',
     p: 'pen',
-    l: 'line',
-    a: 'arrow',
-    r: 'rect',
-    o: 'ellipse',
     t: 'text',
     n: 'note',
     e: 'eraser',
     k: 'laser',
+    ...Object.fromEntries(SHAPES.filter((s) => s.key).map((s) => [s.key, s.tool])),
 };
 
 export interface Gestures {
@@ -101,7 +107,7 @@ export interface WhiteboardOptions {
     scene?: Scene | null;
     theme?: Theme;
     readOnly?: boolean;
-    /** Tools offered, in toolbar order. Default: all but `embed` (DEFAULT_TOOLS). */
+    /** Tools offered, in toolbar order. Default: all. */
     tools?: readonly ToolName[];
     /** Starting tool. Default 'pen'. */
     tool?: ToolName;
@@ -321,9 +327,7 @@ export class Whiteboard {
                 }, done),
             ),
         );
-        for (const t of ['line', 'arrow', 'rect', 'ellipse'] as const) {
-            this.tools.set(t, shapeTool(ctx, t));
-        }
+        for (const s of SHAPES) this.tools.set(s.tool, shapeTool(ctx, s));
         // Text is placed by tapping; the editor does the work.
         this.tools.set('text', {
             cursor: 'text',
@@ -496,7 +500,7 @@ export class Whiteboard {
                     next.sw = patch.strokeWidth;
                     changed = true;
                 }
-                if ('fill' in patch && (el.t === 'rect' || el.t === 'ellipse')) {
+                if ('fill' in patch && (el.t === 'rect' || el.t === 'ellipse' || isClosed(el))) {
                     if (patch.fill) next.fill = patch.fill;
                     else delete next.fill;
                     changed = true;
