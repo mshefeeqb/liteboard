@@ -209,4 +209,17 @@ describe('Excalidraw import of shapes', () => {
         expect(a.ah).toBe(2);
         expect(p.fill).toBe('#a5d8ff');
     });
+
+    it('turns an arrow with a start head only into one arrow pointing the other way', () => {
+        const [a] = decodeScene(
+            fromExcalidraw({
+                type: 'excalidraw',
+                elements: [
+                    { id: 'a', type: 'arrow', x: 0, y: 0, width: 100, height: 0, points: [[0, 0], [100, 0]], startArrowhead: 'arrow', endArrowhead: null },
+                ],
+            }),
+        );
+        expect(a.ah).toBeUndefined();
+        expect(a.pts).toEqual([100, 0, 0, 0]);
+    });
 });

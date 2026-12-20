@@ -126,8 +126,11 @@ export function firstSegment(pts: number[]): [number, number, number, number] | 
 }
 
 /** The segments that end in an arrow head: the last, and the first for `ah: 2`. */
-export function arrowSegments(el: Element): [number, number, number, number][] {
-    if (el.t !== 'arrow') return [];
+const NO_SEGMENTS: readonly [number, number, number, number][] = [];
+
+export function arrowSegments(el: Element): readonly [number, number, number, number][] {
+    // Called for every line each frame: plain lines allocate nothing.
+    if (el.t !== 'arrow') return NO_SEGMENTS;
     const pts = el.pts ?? [];
     const out: [number, number, number, number][] = [];
     const last = lastSegment(pts);

@@ -519,8 +519,8 @@ export function isVideoKind(s: EmbedSource): s is VideoSource {
 
 /**
  * The frame's sandbox. Every provider here needs scripts and its own
- * origin. Videos and Google files may open their own links in a new tab
- * (popups); Google Forms also submits a form. Nothing may navigate the
+ * origin. Videos may open their own links in a new tab (popups); Google
+ * files may not. Google Forms also submits a form. Nothing may navigate the
  * board's page, download, or open a modal dialog.
  */
 export function embedSandbox(s: EmbedSource): string {

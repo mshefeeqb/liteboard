@@ -150,11 +150,13 @@ triangle, regular pentagon and hexagon) and snaps lines to 15°.
 
 Polygons (diamond, triangles, pentagon, hexagon, star) are stored as a
 closed `line`: its last point is its first. They take the fill style,
-select by their inside, erase by their outline unless filled, and resize
-and export like any line. A double arrow is an `arrow` with `ah: 2`.
-Clients from before these shapes (v0.1.6 and earlier) load such boards and
-draw the true outlines; they leave out a polygon's fill and draw a double
-arrow with one head.
+select by their inside, erase by their outline (or anywhere inside when
+filled, like boxes), and resize and export like any line. A double arrow
+is an `arrow` with `ah: 2`. Clients from before these shapes (v0.1.6 and
+earlier) load such boards and draw the true outlines; they leave out a
+polygon's fill and draw a double arrow with one head. If such a client
+edits a double arrow (moves, resizes, recolours it), the saved arrow loses
+its second head for everyone; update every client together.
 
 Shapes come from one registry (`src/shapes.ts`): a new shape is one entry
 (tool, element type, optional shortcut, icon, and for a polygon its
