@@ -1,12 +1,12 @@
-import { elementBounds, unionRect } from './model/geometry';
+import { elementBounds, isClosed, unionRect } from './model/geometry';
 import {
     alignAnchor,
     arrowHead,
+    arrowSegments,
     DEFAULT_FONT,
     drawElement,
     elementFont,
     inkColor,
-    lastSegment,
     LINE_HEIGHT,
     NOTE_PADDING,
     NOTE_TEXT,
@@ -113,9 +113,13 @@ export function exportSVG(elements: readonly Element[], opts: ExportOptions = {}
             case 'line':
             case 'arrow': {
                 const pts = el.pts ?? [];
+                if (isClosed(el)) {
+                    // A polygon: the closing point is implied.
+                    out.push(`<polygon points="${points(el, pts.slice(0, -2))}" ${fill} ${stroke}/>`);
+                    break;
+                }
                 out.push(`<polyline points="${points(el, pts)}" fill="none" ${stroke}/>`);
-                const seg = el.t === 'arrow' ? lastSegment(pts) : null;
-                if (seg) {
+                for (const seg of arrowSegments(el)) {
                     const [ax, ay, bx, by] = arrowHead(...seg, el.sw);
                     out.push(
                         `<polyline points="${points(el, [ax, ay, seg[2], seg[3], bx, by])}" fill="none" ${stroke}/>`,

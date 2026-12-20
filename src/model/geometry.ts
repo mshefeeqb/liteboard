@@ -87,6 +87,31 @@ export function relativePoints(abs: number[]): Pick<Element, 'x' | 'y' | 'w' | '
     return { x, y, w: round1(maxX - x), h: round1(maxY - y), pts };
 }
 
+/**
+ * A line whose last point is its first, with at least three corners: a
+ * polygon (diamond, triangle, star, …). It may have a fill, and its inside
+ * counts for selection.
+ */
+export function isClosed(el: Element): boolean {
+    const pts = el.pts;
+    if (el.t !== 'line' || !pts || pts.length < 8) return false;
+    const n = pts.length;
+    return pts[0] === pts[n - 2] && pts[1] === pts[n - 1];
+}
+
+/** Even-odd point-in-polygon test on flat points (relative to the element). */
+function insidePolygon(px: number, py: number, pts: number[]): boolean {
+    let inside = false;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+        const xi = pts[i];
+        const yi = pts[i + 1];
+        const xj = pts[j];
+        const yj = pts[j + 1];
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+}
+
 export function absolutePoints(el: Element): number[] {
     const pts = el.pts ?? [];
     const abs = new Array<number>(pts.length);
@@ -191,6 +216,11 @@ export function hitTest(
             const reachSq = reach * reach;
             if (pts.length === 2) {
                 return (px - pts[0]) ** 2 + (py - pts[1]) ** 2 <= reachSq;
+            }
+            // A polygon's inside: always for selection, and for the eraser
+            // when it is filled (like boxes).
+            if ((mode === 'area' || el.fill) && isClosed(el) && insidePolygon(px, py, pts)) {
+                return true;
             }
             for (let i = 0; i + 3 < pts.length; i += 2) {
                 if (

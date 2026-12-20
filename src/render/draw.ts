@@ -3,6 +3,7 @@ import type { Element, Theme } from '../types';
 import { embedDetail, embedLabel, isVideoKind, parseEmbedSrc } from '../embed';
 import { playButton, VIDEO_FILL, videoThumbnailUrl } from '../video';
 import { inkColor } from './color';
+import { isClosed } from '../model/geometry';
 
 export { inkColor };
 
@@ -112,6 +113,30 @@ export function arrowHead(
     ];
 }
 
+/** First two distinct points of a polyline, reversed: the direction of a start head. */
+export function firstSegment(pts: number[]): [number, number, number, number] | null {
+    const n = pts.length;
+    if (n < 4) return null;
+    const x2 = pts[0];
+    const y2 = pts[1];
+    for (let i = 2; i < n; i += 2) {
+        if (pts[i] !== x2 || pts[i + 1] !== y2) return [pts[i], pts[i + 1], x2, y2];
+    }
+    return null;
+}
+
+/** The segments that end in an arrow head: the last, and the first for `ah: 2`. */
+export function arrowSegments(el: Element): [number, number, number, number][] {
+    if (el.t !== 'arrow') return [];
+    const pts = el.pts ?? [];
+    const out: [number, number, number, number][] = [];
+    const last = lastSegment(pts);
+    if (last) out.push(last);
+    const first = el.ah === 2 ? firstSegment(pts) : null;
+    if (first) out.push(first);
+    return out;
+}
+
 /** Last two distinct points of a polyline, for the arrow direction. */
 export function lastSegment(pts: number[]): [number, number, number, number] | null {
     const n = pts.length;
@@ -174,15 +199,22 @@ export function drawElement(
             if (pts.length < 4) break;
             ctx.beginPath();
             ctx.moveTo(pts[0], pts[1]);
-            for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-            if (el.t === 'arrow') {
-                const seg = lastSegment(pts);
-                if (seg) {
-                    const [ax, ay, bx, by] = arrowHead(...seg, el.sw);
-                    ctx.moveTo(ax, ay);
-                    ctx.lineTo(seg[2], seg[3]);
-                    ctx.lineTo(bx, by);
+            const closed = isClosed(el);
+            const n = closed ? pts.length - 2 : pts.length;
+            for (let i = 2; i < n; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+            if (closed) {
+                // A polygon: joined corners all round, and its fill.
+                ctx.closePath();
+                if (el.fill) {
+                    ctx.fillStyle = el.fill;
+                    ctx.fill();
                 }
+            }
+            for (const seg of arrowSegments(el)) {
+                const [ax, ay, bx, by] = arrowHead(...seg, el.sw);
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(seg[2], seg[3]);
+                ctx.lineTo(bx, by);
             }
             ctx.stroke();
             break;

@@ -2,12 +2,12 @@ import type { Whiteboard } from '../whiteboard';
 import type { TextAlign, TextFont, ToolName } from '../types';
 import { inkColor } from '../render/color';
 import { DEFAULT_FONT, elementFont } from '../render/draw';
-import { isShapeTool, SHAPES } from '../shapes';
+import { isShapeTool, SHAPES, type ShapeTool } from '../shapes';
 import { PopupMenu, type MenuItem } from './menu';
 import { CSS } from './styles';
 
 /** What the "⋯" menu can hold: tools (not shapes), and these extras. */
-export type OverflowItem = Exclude<ToolName, 'rect' | 'ellipse' | 'line' | 'arrow'> | 'download' | 'zoom' | 'clear';
+export type OverflowItem = Exclude<ToolName, ShapeTool> | 'download' | 'zoom' | 'clear';
 
 /**
  * The default "⋯" menu: the tools people reach for less often, and the
@@ -94,7 +94,7 @@ const ICONS: Record<ToolName | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'clear' 
     select: 'M6 3l12 8-5.5 1.3L9.5 18z',
     hand: 'M8 13V6a1.5 1.5 0 013 0v5m0-6.5a1.5 1.5 0 013 0V11m0-4.5a1.5 1.5 0 013 0V14a6 6 0 01-6 6h-.5a6 6 0 01-5-2.7L4.6 14a1.5 1.5 0 012.6-1.5L8 14',
     pen: 'M4 20l1.2-4.2L16 5l3 3L8.2 18.8zM14 7l3 3',
-    ...(Object.fromEntries(SHAPES.map((sh) => [sh.tool, sh.icon])) as Record<'rect' | 'ellipse' | 'line' | 'arrow', string>),
+    ...(Object.fromEntries(SHAPES.map((sh) => [sh.tool, sh.icon])) as Record<ShapeTool, string>),
     text: 'M6 6h12M12 6v13M9 19h6',
     note: 'M5 4h14v10l-6 6H5zM13 20v-6h6',
     eraser: 'M8 20h11M5.6 14.4l8-8a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 18H9.2zM10 10l4.5 4.5',
@@ -121,6 +121,13 @@ const LABELS: Record<LabelKey, string> = {
     arrow: 'Arrow (A)',
     rect: 'Rectangle (R)',
     ellipse: 'Ellipse (O)',
+    diamond: 'Diamond (D)',
+    triangle: 'Triangle',
+    righttriangle: 'Right triangle',
+    pentagon: 'Pentagon',
+    hexagon: 'Hexagon',
+    star: 'Star',
+    doublearrow: 'Double arrow',
     text: 'Text (T)',
     note: 'Sticky note (N)',
     eraser: 'Eraser (E)',
@@ -153,6 +160,8 @@ const DEFAULT_WIDTHS = [1, 2, 4];
 const DEFAULT_NOTE_COLORS = ['#ffec99', '#ffc9c9', '#a5d8ff', '#b2f2bb', '#eebefa'];
 const DEFAULT_FONT_SIZES: [number, number, number, number] = [16, 20, 28, 36];
 const VIEW_TOOLS: ReadonlySet<ToolName> = new Set(['hand', 'laser']);
+/** Items per row in the shapes menu (matches `.lb-menu-grid` in the styles). */
+const SHAPE_COLUMNS = 4;
 const NARROW = 640;
 
 function injectStyles(): void {
@@ -286,7 +295,7 @@ export function mountToolbar(wb: Whiteboard, initial: ToolbarOptions = {}): Tool
     const position = () => bar.dataset.pos ?? 'top';
     const dark = () => wb.theme === 'dark';
     const moreMenu = new PopupMenu({ root: wb.element, dark, position }, 'lb-menu-list', LABELS.more);
-    const shapesMenu = new PopupMenu({ root: wb.element, dark, position }, 'lb-menu-grid', LABELS.shapes);
+    const shapesMenu = new PopupMenu({ root: wb.element, dark, position }, 'lb-menu-grid', LABELS.shapes, SHAPE_COLUMNS);
 
     const closePanel = () => {
         panel.hidden = true;

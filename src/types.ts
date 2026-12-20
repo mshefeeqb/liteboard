@@ -16,7 +16,11 @@ export interface Element {
     /** Bounding box size, in scene units. */
     w: number;
     h: number;
-    /** pen, line, arrow: flat [x0, y0, x1, y1, …] relative to (x, y). */
+    /**
+     * pen, line, arrow: flat [x0, y0, x1, y1, …] relative to (x, y). A line
+     * whose last point is its first is a closed shape (a polygon), which
+     * may have a fill.
+     */
     pts?: number[];
     /** pen only: pressure per point, 0–255. Absent when the device has none. */
     pr?: number[];
@@ -24,7 +28,7 @@ export interface Element {
     c: string;
     /** Stroke width, in scene units. */
     sw: number;
-    /** rect, ellipse: fill colour. note: paper colour (always set). */
+    /** rect, ellipse, closed line: fill colour. note: paper colour (always set). */
     fill?: string;
     /** text, note: content and font size. */
     txt?: string;
@@ -38,6 +42,11 @@ export interface Element {
      * `youtube:<id>` or `gslides:<id>`. Never a URL.
      */
     vid?: string;
+    /**
+     * arrow only: 2 puts a head on the start as well (a double-headed
+     * arrow). Clients from before it draw one head.
+     */
+    ah?: 2;
     /** Creation order: (z, id) sorts elements bottom to top. */
     z: number;
     /** Lamport clock of the last change. */
@@ -62,6 +71,15 @@ export type ToolName =
     | 'arrow'
     | 'rect'
     | 'ellipse'
+    /** Polygons, drawn as closed lines (see `shapes.ts`). */
+    | 'diamond'
+    | 'triangle'
+    | 'righttriangle'
+    | 'pentagon'
+    | 'hexagon'
+    | 'star'
+    /** An arrow with a head at both ends. */
+    | 'doublearrow'
     | 'text'
     | 'note'
     | 'eraser'
@@ -83,7 +101,7 @@ export interface Style {
     fontFamily: TextFont;
     /** Alignment for new text and notes. Default 'left'. */
     textAlign: TextAlign;
-    /** Fill for rect and ellipse; undefined draws an outline. */
+    /** Fill for rect, ellipse and polygons; undefined draws an outline. */
     fill?: string;
     /** Paper colour for sticky notes. */
     noteColor: string;

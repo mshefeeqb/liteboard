@@ -98,7 +98,7 @@ export const CSS = `
 .lb-size-label { font-weight: 600; font-size: 13px; }
 .lb-menu { z-index: 4; flex-direction: column; padding: 4px; min-width: max-content; }
 .lb-menu[hidden] { display: none; }
-.lb-menu-grid { display: grid; grid-template-columns: repeat(2, var(--lb-size)); }
+.lb-menu-grid { display: grid; grid-template-columns: repeat(4, var(--lb-size)); }
 .lb-menu-list .lb-menu-item { width: 100%; justify-content: flex-start; gap: 10px; padding: 0 12px 0 10px; }
 .lb-menu-text { white-space: nowrap; font-size: 13px; }
 .lb-menu-row { display: flex; gap: 2px; justify-content: center; }

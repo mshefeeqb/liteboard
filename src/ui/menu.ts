@@ -34,10 +34,15 @@ export class PopupMenu {
     private items: () => MenuItem[] = () => [];
     private onClose: (() => void) | null = null;
 
+    /**
+     * `columns`: a grid that many items wide, where Up and Down move a
+     * whole row. Without it the menu is a list.
+     */
     constructor(
         private host: MenuHost,
         className: string,
         label: string,
+        private columns = 1,
     ) {
         const el = document.createElement('div');
         el.className = `lb-menu ${className}`;
@@ -210,12 +215,24 @@ export class PopupMenu {
             e.preventDefault();
             list[(n + list.length) % list.length]?.focus();
         };
+        const cols = this.columns;
         switch (e.key) {
-            case 'ArrowDown':
             case 'ArrowRight':
                 return go(i + 1);
-            case 'ArrowUp':
             case 'ArrowLeft':
+                return go(i < 0 ? list.length - 1 : i - 1);
+            case 'ArrowDown':
+                // Grid: the item below, else the first of the next column.
+                if (cols > 1 && i >= 0) return go(i + cols < list.length ? i + cols : ((i % cols) + 1) % cols);
+                return go(i + 1);
+            case 'ArrowUp':
+                if (cols > 1 && i >= 0) {
+                    if (i - cols >= 0) return go(i - cols);
+                    // From the top row: the bottom of the previous column.
+                    const col = (i - 1 + cols) % cols;
+                    const rows = Math.ceil((list.length - col) / cols);
+                    return go(col + (rows - 1) * cols);
+                }
                 return go(i < 0 ? list.length - 1 : i - 1);
             case 'Home':
                 return go(0);

@@ -255,10 +255,17 @@ describe('shapes button', () => {
         expect(labels(shapesMenu(), '.lb-btn')).toEqual([
             'Rectangle (R)',
             'Ellipse (O)',
+            'Diamond (D)',
+            'Triangle',
+            'Right triangle',
+            'Pentagon',
+            'Hexagon',
+            'Star',
             'Line (L)',
             'Arrow (A)',
+            'Double arrow',
         ]);
-        const arrow = shapesMenu().querySelectorAll('.lb-btn')[3];
+        const arrow = shapesMenu().querySelectorAll('.lb-btn')[9];
         press(arrow);
         expect(state.toolId).toBe('arrow');
         expect(shapesMenu().hidden).toBe(true);
@@ -324,9 +331,52 @@ describe('shapes button', () => {
         );
     });
 
-    it('has one registry entry per shape tool, each with its own shortcut', () => {
-        expect(SHAPES.map((s) => s.tool)).toEqual(['rect', 'ellipse', 'line', 'arrow']);
-        expect(new Set(SHAPES.map((s) => s.key)).size).toBe(SHAPES.length);
-        for (const s of SHAPES) expect(s.type).toBe(s.tool);
+    it('moves through the grid a row at a time with Up and Down', () => {
+        const { bar, shapesMenu } = setup();
+        const chevron = bar.querySelector('.lb-chev')!;
+        chevron.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const items = [...shapesMenu().querySelectorAll('.lb-btn')];
+        const focused = () => items.indexOf(document.activeElement as Element);
+        expect(focused()).toBe(0);
+        key(items[0], 'ArrowDown');
+        expect(focused()).toBe(4);
+        key(items[4], 'ArrowDown');
+        expect(focused()).toBe(8);
+        // No item below: the top of the next column.
+        key(items[8], 'ArrowDown');
+        expect(focused()).toBe(1);
+        // From the top row: the bottom of the previous column.
+        key(items[1], 'ArrowUp');
+        expect(focused()).toBe(8);
+        (items[0] as HTMLElement).focus();
+        key(items[0], 'ArrowUp');
+        expect(focused()).toBe(7);
+        key(items[7], 'ArrowRight');
+        expect(focused()).toBe(8);
+    });
+
+    it('has one registry entry per shape tool; shortcuts never clash', () => {
+        expect(SHAPES.map((s) => s.tool)).toEqual([
+            'rect',
+            'ellipse',
+            'diamond',
+            'triangle',
+            'righttriangle',
+            'pentagon',
+            'hexagon',
+            'star',
+            'line',
+            'arrow',
+            'doublearrow',
+        ]);
+        const keys = SHAPES.flatMap((s) => (s.key ? [s.key] : []));
+        expect(keys).toEqual(['r', 'o', 'd', 'l', 'a']);
+        // The board's other shortcuts.
+        for (const k of ['v', 'h', 'p', 't', 'n', 'e', 'k']) expect(keys).not.toContain(k);
+        for (const s of SHAPES) {
+            if (s.poly) expect(s.type).toBe('line');
+            else if (s.heads) expect(s.type).toBe('arrow');
+            else expect(s.type).toBe(s.tool);
+        }
     });
 });

@@ -2,7 +2,7 @@ import { clampZoom, fitRect, panBy, sceneToScreen, screenToScene, viewportRect, 
 import { Emitter } from './emitter';
 import { exportPNG, exportSVG, type ExportOptions } from './export';
 import { decodeScene, encodeScene } from './model/codec';
-import { elementBounds, nanoid, round1, unionRect } from './model/geometry';
+import { elementBounds, isClosed, nanoid, round1, unionRect } from './model/geometry';
 import { History } from './model/history';
 import { Store } from './model/store';
 import { inkColor } from './render/color';
@@ -54,6 +54,13 @@ export const ALL_TOOLS: readonly ToolName[] = [
     'arrow',
     'rect',
     'ellipse',
+    'diamond',
+    'triangle',
+    'righttriangle',
+    'pentagon',
+    'hexagon',
+    'star',
+    'doublearrow',
     'text',
     'note',
     'eraser',
@@ -81,7 +88,7 @@ const SHORTCUTS: Record<string, ToolName> = {
     n: 'note',
     e: 'eraser',
     k: 'laser',
-    ...Object.fromEntries(SHAPES.map((s) => [s.key, s.tool])),
+    ...Object.fromEntries(SHAPES.filter((s) => s.key).map((s) => [s.key, s.tool])),
 };
 
 export interface Gestures {
@@ -320,7 +327,7 @@ export class Whiteboard {
                 }, done),
             ),
         );
-        for (const s of SHAPES) this.tools.set(s.tool, shapeTool(ctx, s.tool));
+        for (const s of SHAPES) this.tools.set(s.tool, shapeTool(ctx, s));
         // Text is placed by tapping; the editor does the work.
         this.tools.set('text', {
             cursor: 'text',
@@ -493,7 +500,7 @@ export class Whiteboard {
                     next.sw = patch.strokeWidth;
                     changed = true;
                 }
-                if ('fill' in patch && (el.t === 'rect' || el.t === 'ellipse')) {
+                if ('fill' in patch && (el.t === 'rect' || el.t === 'ellipse' || isClosed(el))) {
                     if (patch.fill) next.fill = patch.fill;
                     else delete next.fill;
                     changed = true;

@@ -16,7 +16,7 @@ import { ProtocolError, Reader, Writer } from './buffer';
  * The flags byte is full, so its last bit (EXT) says a varint of extension
  * flags follows the video, each with its field after it, in bit order:
  *
- *   … · [vid] · [ext flags · [font] · [align]]
+ *   … · [vid] · [ext flags · [font] · [align] · [arrow heads]]
  *
  * Later fields take the next extension bits.
  *
@@ -38,6 +38,7 @@ const EXT = 128;
 // Extension flags.
 const X_FONT = 1;
 const X_ALIGN = 2;
+const X_HEADS = 4;
 
 /** Wire codes; 0 is the default (board font, left) and is never written. */
 const FONTS = [undefined, 'sans', 'mono'] as const;
@@ -79,6 +80,7 @@ export function writeElement(w: Writer, el: Element): void {
     let ext = 0;
     if (el.ff !== undefined) ext |= X_FONT;
     if (el.ta !== undefined) ext |= X_ALIGN;
+    if (el.ah !== undefined) ext |= X_HEADS;
     if (ext) flags |= EXT;
 
     w.str(el.id).uint(el.v).str(el.by);
@@ -111,6 +113,7 @@ export function writeElement(w: Writer, el: Element): void {
         w.uint(ext);
         if (ext & X_FONT) w.uint(Math.max(0, FONTS.indexOf(el.ff)));
         if (ext & X_ALIGN) w.uint(Math.max(0, ALIGNS.indexOf(el.ta)));
+        if (ext & X_HEADS) w.uint(el.ah!);
     }
 }
 
@@ -182,6 +185,10 @@ export function readElement(r: Reader): Element {
         if (ext & X_ALIGN) {
             const ta = ALIGNS[r.uint()];
             if (ta && text) el.ta = ta;
+        }
+        if (ext & X_HEADS) {
+            // Only 2 (both ends) means anything; other values draw one head.
+            if (r.uint() === 2 && t === 'arrow') el.ah = 2;
         }
         // Later extension fields come after these; this version stops here.
     }

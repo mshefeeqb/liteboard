@@ -125,6 +125,8 @@ export function decodeElement(raw: unknown): Element | null {
     // Only boxes can be videos; a malformed value is dropped and the box
     // stays a plain box.
     if (el.t === 'rect' && storableVideoSrc(r.vid)) el.vid = r.vid;
+    // Arrow heads: only 2 (both ends) is stored; anything else is one head.
+    if (el.t === 'arrow' && r.ah === 2) el.ah = 2;
     if (r.del) el.del = 1;
     return el;
 }

@@ -3,7 +3,7 @@
 A lightweight, fast whiteboard you can embed in any web app. Built for slow
 networks and low-end tablets and phones. MIT licensed.
 
-- **Small:** about 25 KB brotli for the core, 31 KB with the toolbar and 6 KB
+- **Small:** about 26 KB brotli for the core, 32 KB with the toolbar and 6 KB
   more for live sync,
   including its one dependency
   ([perfect-freehand](https://github.com/steveruizok/perfect-freehand)).
@@ -79,7 +79,7 @@ component is marked `'use client'` for the Next.js app router.
 | `scene` | — | Board to show (`getScene()` output). |
 | `theme` | `'light'` | `'light'` or `'dark'`. Black ink is drawn light on dark boards. |
 | `readOnly` | `false` | Only pan and the laser pointer remain. |
-| `tools` | all | Any of `select hand pen line arrow rect ellipse text note eraser laser embed`, in toolbar order. |
+| `tools` | all | Any of `select hand pen line arrow doublearrow rect ellipse diamond triangle righttriangle pentagon hexagon star text note eraser laser embed`, in toolbar order. |
 | `tool` | `'pen'` | Starting tool. |
 | `style` | `{ color: '#1e1e1e', strokeWidth: 2, fontSize: 20, fontFamily: 'hand', textAlign: 'left', noteColor: '#ffec99' }` | Starting style. |
 | `penResetsWidth` | `false` | Choosing the pen resets the width to `style.strokeWidth`. |
@@ -125,7 +125,7 @@ toolbar.update({ zoom: true });
 | `clear` | `false` | Clear board, which asks for a second tap |
 | `download` | `false` | "Download image": a PNG of the drawing |
 | `overflow` | `DEFAULT_OVERFLOW` | What goes in the "⋯" menu: sticky note, web embed, download, zoom, clear. Items the board doesn't offer are skipped; `[]` puts everything on the bar |
-| `groupShapes` | `true` | One "Shapes" button for rectangle, ellipse, line and arrow (see below) |
+| `groupShapes` | `true` | One "Shapes" button for all the shapes the board offers (see below) |
 | `colors`, `widths`, `noteColors` | built in | Choices offered in the panel |
 | `fontSizes` | `[16, 20, 28, 36]` | Text sizes offered as S, M, L, XL |
 | `labels` | English | Tooltips, e.g. for translation |
@@ -142,14 +142,29 @@ Tab or a press elsewhere. Keyboard shortcuts work as before.
 
 **Shapes.** The Shapes button draws the last shape used; the narrow button
 beside it (or holding the Shapes button on a touch screen) opens a grid of
-all of them. Shortcuts (R, O, L, A) pick a shape and update the button.
+all of them, four to a row: rectangle, ellipse, diamond, triangle, right
+triangle, pentagon, hexagon, star, line, arrow and double arrow. Shortcuts
+(R, O, D, L, A) pick a shape and update the button; the others have none.
+Shift keeps a shape regular while drawing (square, circle, equilateral
+triangle, regular pentagon and hexagon) and snaps lines to 15°.
+
+Polygons (diamond, triangles, pentagon, hexagon, star) are stored as a
+closed `line`: its last point is its first. They take the fill style,
+select by their inside, erase by their outline unless filled, and resize
+and export like any line. A double arrow is an `arrow` with `ah: 2`.
+Clients from before these shapes (v0.1.6 and earlier) load such boards and
+draw the true outlines; they leave out a polygon's fill and draw a double
+arrow with one head.
+
 Shapes come from one registry (`src/shapes.ts`): a new shape is one entry
-(tool, element type, shortcut, icon) plus its tool. It must draw an
-element type that already exists. Clients that predate a new element type
-reject the whole board when they meet it, so a new kind of shape has to be
-stored as an existing type with an optional trailing field that old
-clients skip (as web embeds are a `rect` with `vid`), and look acceptable
-when drawn as that plain type.
+(tool, element type, optional shortcut, icon, and for a polygon its
+corners). It must draw an element type that already exists. Clients that
+predate a new element type reject the whole board when they meet it, so a
+new kind of shape has to be stored as an existing type, with an optional
+trailing field that old clients skip if it needs one (as web embeds are a
+`rect` with `vid`), and look acceptable when drawn as that plain type.
+Axes (two crossing arrows) are not offered: they would need two elements
+moved as one.
 
 In React, `tools`, `toolbar`, `gestures` and `fontFamily` props update live.
 The demo's **Features** button lets you try every switch and copy the
@@ -382,8 +397,10 @@ import { fromExcalidraw } from 'liteboard/excalidraw';
 wb.load(boardId, fromExcalidraw(excalidrawJson));
 ```
 
-This converts pen strokes, lines, arrows, rectangles, ellipses, diamonds,
-text and embedded YouTube or Vimeo videos. Rotation and images are not
+This converts pen strokes, lines, arrows (double-headed ones too),
+rectangles, ellipses, diamonds (as liteboard diamonds, with their fill),
+closed lines (as polygons, with their fill), text and embedded YouTube or
+Vimeo videos. Rotation and images are not
 carried over.
 
 ## Input
